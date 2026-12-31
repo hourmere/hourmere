@@ -1,5 +1,5 @@
 .team-bookings-page,
-.team-bookings-page :is(.details dd, .table-value, .team-booking-open) {
+.team-bookings-page .details dd {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -27,28 +27,6 @@
 .team-bookings-filters :is(input, select) {
   min-width: 0;
   max-width: 100%;
-}
-
-.team-booking-open {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  text-align: start;
-  text-underline-offset: 0.15em;
-  cursor: pointer;
-}
-
-.team-booking-open:focus-visible {
-  text-decoration: underline;
-}
-
-@media (hover: hover) {
-  .team-booking-open:hover {
-    text-decoration: underline;
-  }
 }
 
 .team-booking-detail {
@@ -129,38 +107,8 @@
   }
 }
 
-/* Share the wide table between the event, invitee and saved-host columns. */
-.team-bookings-page .table-bookings thead th:nth-child(2) {
-  width: 25%;
-}
-
-.team-bookings-page .table-bookings thead th:nth-child(3) {
-  width: 25%;
-}
-
-.team-bookings-page .table-bookings thead th:nth-child(4) {
-  width: 20%;
-}
-
-.team-booking-hosts {
-  margin: 0;
-}
-
-/* Keep the domain together whenever it fits, with one preferred break after @.
-   An unusually long local part or domain may still wrap to fit a phone card. */
-.team-booking-email {
-  overflow-wrap: normal;
-  word-break: normal;
-}
-
-.team-booking-email > span {
-  display: inline-block;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  vertical-align: top;
-}
-
-.team-booking-open:focus {
+/* Cancelling can return the focus to a row without the keyboard; it must still show. */
+.team-bookings-list .row-name:focus {
   outline: 3px solid var(--focus);
   outline-offset: 4px;
 }
@@ -195,8 +143,6 @@
   justify-content: center;
   min-width: 32px;
   min-height: 32px;
-  margin-inline-end: var(--space-2);
-  vertical-align: middle;
   cursor: pointer;
 }
 

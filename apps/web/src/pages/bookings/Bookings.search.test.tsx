@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Booking } from '../../api/resources.ts'
 import { chooseLanguage } from '../../i18n/store.ts'
 import { BOOKING } from '../../limits.ts'
+import { bookingName } from '../../test/booking-rows.ts'
 import { fakeApi, json, profile, type Routes, renderApp, signedIn } from '../../test/fake-api.tsx'
 import { booking } from '../../test/fixtures.ts'
 import { PAGE_SIZE, SEARCH_DELAY_MS } from './Bookings.tsx'
@@ -63,11 +64,13 @@ describe('the cancelled bookings view', () => {
           : { data: [cancelled], nextCursor: 'cursor-1' },
     )
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: 'Call with Ada' })
+    await screen.findByRole('link', { name: bookingName('Call with Ada') })
     const tab = screen.getByRole('link', { name: 'Cancelled' })
     expect(tab.getAttribute('href')).toBe('/app/bookings?tab=cancelled')
     await user.click(tab)
-    const row = (await screen.findByRole('rowheader', { name: 'Cancelled call' })).closest('tr')
+    const row = (await screen.findByRole('link', { name: bookingName('Cancelled call') })).closest(
+      'li',
+    )
     expect(within(row as HTMLElement).getByText('Cancelled')).toBeDefined()
     expect(screen.getByRole('link', { name: 'Cancelled' }).getAttribute('aria-current')).toBe(
       'page',
@@ -76,7 +79,7 @@ describe('the cancelled bookings view', () => {
     expect(screen.getByText(/Newest first\./)).toBeDefined()
     expect(location()).toBe('/app/bookings?tab=cancelled')
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
-    await screen.findByRole('rowheader', { name: 'Older cancel' })
+    await screen.findByRole('link', { name: bookingName('Older cancel') })
 
     const calls = api.to('GET /api/v1/bookings').map((call) => query(call.path))
     expect(calls.slice(1)).toEqual([
@@ -96,7 +99,7 @@ describe('the cancelled bookings view', () => {
   it('exports cancelled bookings only, with the view’s order', async () => {
     server(() => ({ data: [cancelled], nextCursor: null }))
     renderApp('/app/bookings?tab=cancelled')
-    await screen.findByRole('rowheader', { name: 'Cancelled call' })
+    await screen.findByRole('link', { name: bookingName('Cancelled call') })
     // The native details element is opened before its controls are used.
     fireEvent.click(screen.getByText('Export bookings as CSV'))
     screen.getByText('Export bookings as CSV').closest('details')?.setAttribute('open', '')
@@ -140,7 +143,7 @@ describe('the bookings search', () => {
       nextCursor: null,
     }))
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: 'Cancelled call' })
+    await screen.findByRole('link', { name: bookingName('Cancelled call') })
     // A search landmark (<search>; jsdom's role table predates the element).
     const landmark = document.querySelector('search')
     const box = within(landmark as HTMLElement).getByRole('searchbox', {
@@ -156,7 +159,7 @@ describe('the bookings search', () => {
     expect(api.to('GET /api/v1/bookings')).toHaveLength(1)
     await waitFor(() => expect(location()).toBe('/app/bookings?q=Ada'))
     await waitFor(() =>
-      expect(screen.queryByRole('rowheader', { name: 'Cancelled call' })).toBeNull(),
+      expect(screen.queryByRole('link', { name: bookingName('Cancelled call') })).toBeNull(),
     )
     expect(await screen.findByText('Matching bookings: 1.')).toBeDefined()
     expect(screen.getByText('Matching bookings: 1.').getAttribute('role')).toBe('status')
@@ -187,7 +190,7 @@ describe('the bookings search', () => {
     const user = userEvent.setup()
     const api = server((q) => ({ data: q.q ? [ada] : [ada, cancelled], nextCursor: null }))
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: 'Cancelled call' })
+    await screen.findByRole('link', { name: bookingName('Cancelled call') })
     const box = screen.getByRole('searchbox', { name: 'Search bookings' })
     await user.type(box, '  ada lovelace {Enter}')
     await waitFor(() => expect(location()).toBe('/app/bookings?q=ada+lovelace'))
@@ -205,7 +208,7 @@ describe('the bookings search', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(location()).toBe('/app/bookings'))
     expect((box as HTMLInputElement).value).toBe('')
-    await screen.findByRole('rowheader', { name: 'Cancelled call' })
+    await screen.findByRole('link', { name: bookingName('Cancelled call') })
     expect(query(api.to('GET /api/v1/bookings').at(-1)?.path ?? '').q).toBeUndefined()
   })
 
@@ -227,7 +230,7 @@ describe('the bookings search', () => {
     expect(screen.getByText('Clear the search to export bookings as CSV.')).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Clear search' }))
     await waitFor(() => expect(location()).toBe('/app/bookings?tab=cancelled'))
-    await screen.findByRole('rowheader', { name: 'Call with Ada' })
+    await screen.findByRole('link', { name: bookingName('Call with Ada') })
     const box = screen.getByRole<HTMLInputElement>('searchbox')
     expect(box.value).toBe('')
     // The button is gone with the empty state; keyboard users continue in the search box.
@@ -238,7 +241,7 @@ describe('the bookings search', () => {
   it('waits for an input method to finish composing before it searches', async () => {
     const api = server(() => ({ data: [ada], nextCursor: null }))
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: 'Call with Ada' })
+    await screen.findByRole('link', { name: bookingName('Call with Ada') })
     const box = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search bookings' })
     fireEvent.compositionStart(box)
     fireEvent.change(box, { target: { value: 'wang' } })
@@ -262,7 +265,7 @@ describe('the bookings search', () => {
     renderApp(
       `/app/bookings?q=${encodeURIComponent(`${'x'.repeat(BOOKING.searchMaxLength - 1)}${emoji}`)}`,
     )
-    await screen.findByRole('rowheader', { name: 'Call with Ada' })
+    await screen.findByRole('link', { name: bookingName('Call with Ada') })
     expect(query(api.to('GET /api/v1/bookings')[0]?.path ?? '').q).toBe(
       'x'.repeat(BOOKING.searchMaxLength - 1),
     )

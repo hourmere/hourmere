@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Link } from 'react-router'
 import { api, unwrap } from '../../api/client.ts'
 import type { Booking } from '../../api/resources.ts'
@@ -26,10 +27,24 @@ export function BookingSeriesEntry() {
   ) : null
 }
 
-export function BookingSeriesLink({ series }: { series: NonNullable<Booking['series']> }) {
+/** In a list, `nameId` names the record whose series this is. */
+export function BookingSeriesLink({
+  series,
+  className,
+  nameId,
+}: {
+  series: NonNullable<Booking['series']>
+  className?: string
+  nameId?: string
+}) {
   const { t } = useI18n()
+  const id = useId()
   return (
-    <Link to={bookingSeriesPath(series.id)}>
+    <Link
+      to={bookingSeriesPath(series.id)}
+      {...(nameId && { id, 'aria-labelledby': `${id} ${nameId}` })}
+      className={className}
+    >
       {t('Occurrence {ordinal} of {count}', { ordinal: series.ordinal, count: series.count })}
     </Link>
   )

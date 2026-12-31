@@ -372,7 +372,7 @@ test('a team host can open team bookings and share the event link after cancelli
   ).toBeVisible()
   await page.goBack()
   await page
-    .getByRole('row')
+    .getByRole('listitem')
     .filter({ hasText: 'Fixture Invitee' })
     .getByRole('link')
     .press('Enter')

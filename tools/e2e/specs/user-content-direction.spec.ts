@@ -252,9 +252,10 @@ test('mixed public content keeps visual order, accessible names, and submitted v
 
   await app.auditSignIn(true, 'zh-CN')
   await page.goto(`${app.url}/app/bookings`)
-  const bookingName = `与${inviteeName}的${title}`
+  const bookingName = `${inviteeName} ${title}`
   const booking = page.getByRole('link', { name: bookingName, exact: true })
-  await expect(booking.locator('bdi')).toHaveText([inviteeName, title])
+  await expect(booking.locator('bdi')).toHaveText(inviteeName)
+  await expect(page.locator('.booking-row .booking-event bdi')).toHaveText(title)
   await expectBrowserAccessibleName(page, 'link', bookingName)
 
   await page.goto(`${app.url}/app/bookings/${result.booking.id}`)

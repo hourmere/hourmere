@@ -7,6 +7,7 @@ import { chooseLanguage } from '../../i18n/store.ts'
 import { AppShell, RequireSession, SessionLayout, TeamBookingsPage } from '../../lazy-pages.tsx'
 import { offsetAt, wallTime } from '../../public/time.ts'
 import styles from '../../styles.css?raw'
+import { bookingName } from '../../test/booking-rows.ts'
 import {
   fakeApi,
   json,
@@ -92,7 +93,9 @@ const detail = () => screen.getByRole('region', { name: 'Team booking details' }
 const displayed = (term: string) =>
   within(detail()).getByText(term, { selector: 'dt' }).nextElementSibling
 async function openDetail(name = 'Team booking details') {
-  await userEvent.setup().click(await screen.findByRole('button', { name: 'Global sync' }))
+  await userEvent
+    .setup()
+    .click(await screen.findByRole('button', { name: bookingName('Global sync') }))
   return screen.findByRole('region', { name })
 }
 const copy = [
@@ -137,25 +140,16 @@ describe('team booking acceptance polish', () => {
       try {
         renderApp(PAGE)
         const collectiveRow = required(
-          (await screen.findByRole('button', { name: 'Global sync' })).closest('tr'),
+          (await screen.findByRole('button', { name: bookingName('Global sync') })).closest('li'),
         )
         const assignedRow = required(
-          screen.getByRole('button', { name: 'Support rotation' }).closest('tr'),
+          screen.getByRole('button', { name: bookingName('Support rotation') }).closest('li'),
         )
-        expect(screen.getByRole('columnheader', { name: text.hosts })).toBeDefined()
-        const hosts = required(collectiveRow.querySelector(`td[data-label="${text.hosts}"]`))
-        expect(
-          within(hosts as HTMLElement)
-            .getAllByRole('listitem')
-            .map((host) => host.textContent),
-        ).toEqual(['Liam LA', 'Berta Berlin'])
-        expect(assignedRow.querySelector(`td[data-label="${text.hosts}"]`)?.textContent).toBe(
-          'Berta Berlin',
+        const hosts = (row: Element) => required(row.querySelector('.booking-hosts')).textContent
+        expect(hosts(collectiveRow)).toBe(
+          `${text.hosts} Liam LA${text.locale === 'en' ? ', ' : '、'}Berta Berlin`,
         )
-        // The same field has a phone-card label and can wrap long display names.
-        expect(getComputedStyle(required(hosts.querySelector('.table-value'))).overflowWrap).toBe(
-          'anywhere',
-        )
+        expect(hosts(assignedRow)).toBe(`${text.hosts} Berta Berlin`)
       } finally {
         sheet.remove()
       }
@@ -196,12 +190,14 @@ describe('team booking acceptance polish', () => {
       vi.spyOn(formatting, 'browserTimeZone').mockReturnValue('America/Los_Angeles')
       server({ ...profile({ ...PROFILE, timeZone: 'America/New_York', locale: text.locale }) })
       renderApp(PAGE)
-      await screen.findByRole('button', { name: 'Global sync' })
+      await screen.findByRole('button', { name: bookingName('Global sync') })
       expect(document.querySelector('.zone-note')?.textContent).toContain(text.zone)
-      const row = required(screen.getByRole('button', { name: 'Global sync' }).closest('tr'))
+      const row = required(
+        screen.getByRole('button', { name: bookingName('Global sync') }).closest('li'),
+      )
       const format = formatting.zoned('America/New_York', text.locale)
       const current = booking()
-      expect(row.querySelector('.booking-when time')?.textContent).toBe(
+      expect(row.querySelector('time')?.textContent).toBe(
         `${format.date(current.start)} ${format.timeRange(current.start, current.end)}`,
       )
       const panel = await openDetail(text.locale === 'en' ? 'Team booking details' : '团队预约详情')
@@ -230,7 +226,7 @@ describe('team booking acceptance polish', () => {
     vi.spyOn(formatting, 'browserTimeZone').mockReturnValue('America/Los_Angeles')
     const api = server()
     renderApp(`${PAGE}?from=2030-03-05T00%3A00%3A00.000Z`)
-    await screen.findByRole('button', { name: 'Global sync' })
+    await screen.findByRole('button', { name: bookingName('Global sync') })
     await userEvent.setup().click(screen.getByText('Filter bookings', { selector: 'summary' }))
     const from = screen.getByLabelText(/^Starts at or after/) as HTMLInputElement
     expect(from.value).toBe('2030-03-04T19:00')
@@ -257,7 +253,7 @@ describe('team booking acceptance polish', () => {
     async (timeZone, wall, expected) => {
       const api = server(profile({ ...PROFILE, timeZone }))
       renderApp(PAGE)
-      await screen.findByRole('button', { name: 'Global sync' })
+      await screen.findByRole('button', { name: bookingName('Global sync') })
       await userEvent.setup().click(screen.getByText('Filter bookings', { selector: 'summary' }))
       fireEvent.change(screen.getByLabelText(/^Starts at or after/), { target: { value: wall } })
       await userEvent.setup().click(screen.getByRole('button', { name: 'Apply filters' }))
@@ -294,7 +290,7 @@ describe('team booking acceptance polish', () => {
     vi.spyOn(formatting, 'browserTimeZone').mockReturnValue('Asia/Tokyo')
     server(profile(null))
     renderApp(PAGE)
-    await screen.findByRole('button', { name: 'Global sync' })
+    await screen.findByRole('button', { name: bookingName('Global sync') })
     const note = required(document.querySelector('.zone-note'))
     expect(note.textContent).toBe(
       'Oldest first. Times are in Asia/Tokyo, this browser’s time zone. Set your time zone.',
@@ -320,7 +316,7 @@ describe('team booking acceptance polish', () => {
     await screen.findByText(/Could not load team bookings/)
     expect(document.body.textContent).not.toContain('this browser’s time zone')
     await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
-    await screen.findByRole('button', { name: 'Global sync' })
+    await screen.findByRole('button', { name: bookingName('Global sync') })
     expect(document.querySelector('.zone-note')?.textContent).toContain(
       'America/New York, your time zone.',
     )
@@ -352,14 +348,14 @@ describe('team booking acceptance polish', () => {
       })
       renderApp(`${PAGE}?tab=all`)
       const row = required(
-        (await screen.findByRole('button', { name: 'Global sync' })).closest('tr'),
+        (await screen.findByRole('button', { name: bookingName('Global sync') })).closest('li'),
       )
       expect(row.querySelector('.badge')?.textContent).toBe(text.rescheduled)
       expect(row.querySelector('.badge-danger')).toBeNull()
       expect(
         screen
-          .getByRole('button', { name: 'Cancelled meeting' })
-          .closest('tr')
+          .getByRole('button', { name: bookingName('Cancelled meeting') })
+          .closest('li')
           ?.querySelector('.badge')?.textContent,
       ).toBe(text.cancelled)
       const panel = await openDetail(text.locale === 'en' ? 'Team booking details' : '团队预约详情')
@@ -373,31 +369,13 @@ describe('team booking acceptance polish', () => {
     },
   )
 
-  it('prefers an email break after @ while preserving the full domain and copied address', async () => {
+  it('keeps the invitee address whole for assistive technology and copying', async () => {
     server()
-    const sheet = document.createElement('style')
-    sheet.textContent = styles + bookingStyles
-    document.head.append(sheet)
-    try {
-      renderApp(PAGE)
-      const row = required(
-        (await screen.findByRole('button', { name: 'Global sync' })).closest('tr'),
-      )
-      const email = required(row.querySelector('.team-booking-email'))
-      expect(email.textContent).toBe('team-booking-invitee@example.test')
-      expect(email.querySelectorAll('wbr')).toHaveLength(1)
-      expect(email.querySelector('wbr')?.previousElementSibling?.textContent).toBe(
-        'team-booking-invitee@',
-      )
-      const domain = required(email.querySelector('wbr')?.nextElementSibling)
-      expect(domain.textContent).toBe('example.test')
-      expect(getComputedStyle(domain).display).toBe('inline-block')
-      expect(getComputedStyle(domain).maxWidth).toBe('100%')
-      expect(getComputedStyle(domain).overflowWrap).toBe('anywhere')
-      expect(getComputedStyle(email).overflowWrap).toBe('normal')
-    } finally {
-      sheet.remove()
-    }
+    renderApp(PAGE)
+    const button = await screen.findByRole('button', { name: bookingName('Global sync') })
+    const email = required(required(button.closest('li')).querySelector('.booking-email'))
+    expect(email.textContent).toBe('team-booking-invitee@example.test')
+    expect(email.querySelector('bdi')?.dir).toBe('ltr')
   })
 })
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { isReadOnlyBooking } from '../../api/booking-policy.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { isOrganizationContextChanged } from '../../api/errors.ts'
@@ -11,6 +11,7 @@ interface Attendee {
   id?: string
   name: string
   email: string
+  isBooker?: boolean
   noShowMarkedAt?: string | null
   noShowMarkedBy?: string | null
 }
@@ -21,7 +22,7 @@ interface NoShowBooking {
   source?: string
   managementPolicy?: string
   canManageNoShow?: boolean
-  attendees: Attendee[]
+  attendees: readonly Attendee[]
 }
 
 /** The server's answer to one mark or clear: the attendee's current marker. */
@@ -231,23 +232,26 @@ export function NoShowAttendees({
   )
 }
 
-/**
- * The same controls, compact, for one row of a host or team bookings list. Host-only: the
- * list announces saved changes in its own status region.
- */
-export function NoShowRowControls({
-  booking,
-  expectedOrganizationId,
-  disabled = false,
-  onChanged,
-  onError,
-}: {
+export interface NoShowRowProps {
   booking: NoShowBooking
   expectedOrganizationId: string
   disabled?: boolean
   onChanged: (change: NoShowChange) => void
   onError?: NoShowErrorHandler
-}) {
+}
+
+/**
+ * The same controls for one row of a host or team bookings list, in the places a row has for
+ * them: a tag beside the name and one action, or a line per person when there are guests.
+ * Host-only: the list announces saved changes in its own status region.
+ */
+export function useNoShowRow({
+  booking,
+  expectedOrganizationId,
+  disabled = false,
+  onChanged,
+  onError,
+}: NoShowRowProps): { tag: ReactNode; action: ReactNode; details: ReactNode } {
   const { t } = useI18n()
   const { busy, failed, conflict, toggle } = useNoShowToggle({
     bookingId: booking.id,
@@ -256,47 +260,50 @@ export function NoShowRowControls({
     onError,
   })
   const canEdit = canEditNoShow(booking)
-  const lines = booking.attendees.filter(
+  const people = booking.attendees.filter(
     (person) => person.noShowMarkedAt || (canEdit && person.id),
   )
-  if (lines.length === 0) return null
-  const named = booking.attendees.length > 1
+  const tag = (person: Attendee) =>
+    person.noShowMarkedAt && <span className="badge">{t('No-show')}</span>
+  const action = (person: Attendee) =>
+    canEdit &&
+    person.id && (
+      <NoShowButton
+        person={person}
+        disabled={busy || !!conflict || disabled}
+        onClick={() => {
+          if (!disabled) void toggle(person)
+        }}
+      />
+    )
+  const only = booking.attendees.length === 1 ? people[0] : undefined
+  const named = only ? [] : people
 
-  return (
-    <div className="no-show-row">
-      <ul className="plain-list no-show-row-list" aria-label={t('No-shows')}>
-        {lines.map((person) => (
-          <li key={person.id ?? person.email}>
-            {named && (
-              <>
+  return {
+    tag: only && tag(only),
+    action: only && action(only),
+    details: (named.length > 0 || failed || conflict !== null) && (
+      <>
+        {named.length > 0 && (
+          <ul className="plain-list no-show-row-list" aria-label={t('No-shows')}>
+            {named.map((person) => (
+              <li key={person.id ?? person.email}>
                 <bdi dir={person.name ? undefined : 'ltr'}>
                   <BreakableText>{person.name || person.email}</BreakableText>
                 </bdi>{' '}
-              </>
-            )}
-            {person.noShowMarkedAt && (
-              <>
-                <span className="badge">{t('No-show')}</span>{' '}
-              </>
-            )}
-            {canEdit && person.id && (
-              <NoShowButton
-                person={person}
-                disabled={busy || !!conflict || disabled}
-                onClick={() => {
-                  if (!disabled) void toggle(person)
-                }}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
-      {failed && (
-        <p className="alert alert-error" role="alert">
-          {t('Could not update the no-show mark. Refresh the booking and try again.')}
-        </p>
-      )}
-      <OrganizationContextConflict error={conflict} />
-    </div>
-  )
+                {tag(person)}
+                {action(person)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {failed && (
+          <p className="alert alert-error" role="alert">
+            {t('Could not update the no-show mark. Refresh the booking and try again.')}
+          </p>
+        )}
+        <OrganizationContextConflict error={conflict} />
+      </>
+    ),
+  }
 }

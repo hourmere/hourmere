@@ -1524,18 +1524,6 @@ input[readonly] {
   white-space: normal;
 }
 
-/*
- * User-content columns share the width the `fit` columns leave, in these proportions; a
- * single long email cannot squeeze a title column to nothing.
- */
-.table-bookings thead th:nth-child(2) {
-  width: 45%;
-}
-
-.table-bookings thead th:nth-child(3) {
-  width: 26%;
-}
-
 .event-checks {
   display: grid;
   justify-items: start;
@@ -1597,7 +1585,7 @@ input[readonly] {
 
 /* Match card tables' breakpoint so native caption sizing cannot squeeze their captions. */
 @container data-table not (min-width: 880px) {
-  :is(.table-bookings, .table-api-keys) caption {
+  .table-api-keys caption {
     display: block;
     width: 100%;
     padding-inline: var(--space-3);
@@ -1728,12 +1716,12 @@ input[readonly] {
 /* Keep table mode at the current shell’s 896px maximum content width. */
 @container data-table (min-width: 400px) and (not (min-width: 880px)) {
   /* Hidden headers retain semantics without overflowing their clipped box. */
-  :is(.table-bookings, .table-api-keys, .table-audit-log) thead th {
+  :is(.table-api-keys, .table-audit-log) thead th {
     overflow: hidden;
     clip-path: inset(50%);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) thead {
+  :is(.table-api-keys, .table-audit-log) thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1741,70 +1729,70 @@ input[readonly] {
     clip-path: inset(50%);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log),
-  :is(.table-bookings, .table-api-keys, .table-audit-log) tbody,
-  :is(.table-bookings, .table-api-keys, .table-audit-log) tr,
-  :is(.table-bookings, .table-api-keys, .table-audit-log) th,
-  :is(.table-bookings, .table-api-keys, .table-audit-log) td {
+  :is(.table-api-keys, .table-audit-log),
+  :is(.table-api-keys, .table-audit-log) tbody,
+  :is(.table-api-keys, .table-audit-log) tr,
+  :is(.table-api-keys, .table-audit-log) th,
+  :is(.table-api-keys, .table-audit-log) td {
     display: block;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) tbody tr {
+  :is(.table-api-keys, .table-audit-log) tbody tr {
     display: flex;
     flex-direction: column;
     padding: var(--space-3) 0;
     border-bottom: 1px solid var(--border);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) tbody tr:last-child {
+  :is(.table-api-keys, .table-audit-log) tbody tr:last-child {
     border-bottom: 0;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) th,
-  :is(.table-bookings, .table-api-keys, .table-audit-log) td {
+  :is(.table-api-keys, .table-audit-log) th,
+  :is(.table-api-keys, .table-audit-log) td {
     padding: var(--space-1) var(--space-4);
     border: 0;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) td[data-label] {
+  :is(.table-api-keys, .table-audit-log) td[data-label] {
     display: grid;
     grid-template-columns: 6.5rem minmax(0, 1fr);
     gap: var(--space-3);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) td[data-label]::before {
+  :is(.table-api-keys, .table-audit-log) td[data-label]::before {
     color: var(--muted);
     white-space: normal;
     content: attr(data-label);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) :is(.fit, .actions) {
+  :is(.table-api-keys, .table-audit-log) :is(.fit, .actions) {
     width: auto;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) th[scope="row"] {
+  :is(.table-api-keys, .table-audit-log) th[scope="row"] {
     order: -1;
     font-size: var(--text-md);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) .actions,
-  :is(.table-bookings, .table-api-keys, .table-audit-log) .confirm,
-  :is(.table-bookings, .table-api-keys, .table-audit-log) .confirm-buttons {
+  :is(.table-api-keys, .table-audit-log) .actions,
+  :is(.table-api-keys, .table-audit-log) .confirm,
+  :is(.table-api-keys, .table-audit-log) .confirm-buttons {
     justify-content: flex-start;
     justify-items: start;
     margin-left: 0;
     text-align: left;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) .actions {
+  :is(.table-api-keys, .table-audit-log) .actions {
     padding-top: var(--space-2);
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) .badge {
+  :is(.table-api-keys, .table-audit-log) .badge {
     margin: 0;
   }
 
-  :is(.table-bookings, .table-api-keys, .table-audit-log) .confirm {
+  :is(.table-api-keys, .table-audit-log) .confirm {
     min-width: 0;
     max-width: 100%;
   }
@@ -1815,26 +1803,6 @@ input[readonly] {
   .table td[data-label] {
     grid-template-columns: 5rem minmax(0, 1fr);
     gap: var(--space-2);
-  }
-}
-
-/* Stack every booking field consistently when overnight ranges need the full width. */
-@container data-table not (min-width: 440px) {
-  .table-bookings :is(th, td) {
-    padding-inline: var(--space-2);
-  }
-
-  .table-bookings td[data-label] {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-
-  .table-bookings .booking-when time {
-    font-size: var(--text-sm);
-  }
-
-  .table-bookings .booking-when time .nowrap {
-    display: block;
   }
 }
 
@@ -1857,6 +1825,11 @@ input[readonly] {
  * a control some rows lack. `row-wide` is dropped from narrow lists, so use it only for something
  * the row offers another way. `row-extra` is hidden there too, but still read aloud; `row-spare`
  * already hides below 640px, for a detail that needs a wide row.
+ *
+ * `row-meta-wrap` lets whole details move to a further line instead of shrinking, for rows whose
+ * details must stay readable; a detail longer than the line still ends in an ellipsis.
+ * `row-select` before `row-body` holds a checkbox, or its room where a row has none. `row-more`
+ * after `row-actions` is a full-width line below the row, for lists and messages.
  *
  * The name and the path extend their targets over the row's own padding, away from each other.
  * To a finger, the name answers over the whole text side of the row, except where another link or
@@ -2124,7 +2097,106 @@ input[readonly] {
     margin-inline-start: auto;
   }
 }
+
+/* A name that opens something on the same page is a button. */
+button.row-name {
+  padding-block-end: 0;
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+/*
+ * Every detail starts with its separator, and the line begins one separator outside the row, so
+ * that whichever detail starts a line has its separator cut off.
+ */
+.row-meta-wrap {
+  flex-wrap: wrap;
+  margin-inline-start: -1rem;
+  clip-path: inset(0 0 0 1rem);
+}
+
+.row-meta-wrap > * {
+  max-width: 100%;
+}
+
+.row-meta-wrap > :first-child {
+  padding-inline-start: 1rem;
+}
+
+.row-select {
+  flex: none;
+  min-width: 32px;
+  margin-inline-start: -8px;
+}
+
+.row:has(> .row-more) {
+  flex-wrap: wrap;
+}
+
+.row-more {
+  flex: 1 0 100%;
+  min-width: 0;
+  padding-inline-end: var(--space-1);
+}
+
+.row-select ~ .row-more {
+  padding-inline-start: calc(24px + var(--space-3));
+}
+
+.row-more > .alert {
+  margin-block: var(--space-1);
+}
 /* ===== End of compact list rows ===== */
+
+/* Bookings in the host's and the team's lists */
+
+.booking-row .row-meta > time {
+  flex: none;
+}
+
+.booking-guests {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* A phone gives the text the whole width, and the worded action a line of its own. */
+@container row-list not (min-width: 520px) {
+  .booking-row {
+    flex-wrap: wrap;
+  }
+
+  .booking-row > .row-actions {
+    margin-inline-start: auto;
+  }
+
+  .booking-row:has(> .row-actions) > .row-body {
+    flex-basis: calc(100% - var(--space-2));
+  }
+
+  .booking-row > .row-select + .row-body {
+    flex-basis: calc(100% - 50px);
+  }
+
+  .booking-row > .row-select ~ .row-more {
+    padding-inline-start: calc(24px + var(--space-2));
+  }
+}
+
+/* Between a phone's extra line and a wide row's room, the address waits in the details. */
+@container row-list (min-width: 520px) and (not (min-width: 640px)) {
+  .booking-email {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
 
 /* Admin pages: page headers, editors and their fields */
 
@@ -2673,25 +2745,26 @@ input[type="checkbox"].switch::after {
   white-space: pre-wrap;
 }
 
-/* Per-attendee no-show marks inside a narrow bookings-list status cell. */
-.no-show-row-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-}
-
+/* Per-attendee no-show marks below a booking with guests. */
 .no-show-row-list li {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
+  min-height: 40px;
+  font-size: var(--text-sm);
+}
+
+.no-show-row-list bdi {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .no-show-row-list .button {
-  /* Short labels stay on one line in the fitted status column instead of wrapping per word. */
-  white-space: nowrap;
+  margin-inline-start: auto;
+}
+
+.no-show-row-list :is(.badge, .button) {
+  flex: none;
 }
 
 .heading-badge {

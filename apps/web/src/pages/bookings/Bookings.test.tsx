@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Booking } from '../../api/resources.ts'
 import { chooseLanguage } from '../../i18n/store.ts'
 import { selectAdminLanguage } from '../../test/account-menu.ts'
+import { bookingEvents, bookingName } from '../../test/booking-rows.ts'
 import { browserLocale } from '../../test/browser-locale.ts'
 import {
   fakeApi,
@@ -65,27 +66,24 @@ describe('the bookings list', () => {
       [`GET /api/v1/event-types/${EVENT_TYPE_ID}`]: () => json(200, eventType()),
     })
     renderApp('/app/bookings')
-    const title = await screen.findByRole('rowheader', { name: 'Intro call' })
-    expect(title.closest('tr')?.textContent).toContain('00:00–00:30')
-    expect(screen.getByRole('rowheader', { name: 'Later' }).closest('tr')?.textContent).toContain(
-      '04:00–04:30',
-    )
-    await userEvent.setup().click(within(title).getByRole('link', { name: 'Intro call' }))
+    const title = await screen.findByRole('link', { name: bookingName('Intro call') })
+    expect(title.closest('li')?.textContent).toContain('00:00–00:30')
+    expect(
+      screen.getByRole('link', { name: bookingName('Later') }).closest('li')?.textContent,
+    ).toContain('04:00–04:30')
+    await userEvent.setup().click(title)
     const when = await screen.findByRole('region', { name: '时间' })
     expect(when.textContent).toContain('00:00–00:30')
     expect(when.textContent).not.toMatch(/\s–|–\s|AM|PM/)
   })
 
   it.each([
-    ['en', '🗓 12 مراجعة [QA]', 'רות (Ada)', '🗓 12 مراجعة [QA] with רות (Ada)'],
-    ['en', '初次通话', 'Grace Hopper', '初次通话 with Grace Hopper'],
-    ['zh-CN', '🗓 12 مراجعة [QA]', 'רות (Ada)', '与רות (Ada)的🗓 12 مراجعة [QA]'],
-    ['zh-CN', '初次通话', 'Grace Hopper', '与 Grace Hopper 的初次通话'],
-    ['zh-CN', 'Ada’s review', 'Grace Hopper', '与 Grace Hopper 的 Ada’s review'],
-    ['zh-CN', 'Ada’s review', '王小明', '与王小明的 Ada’s review'],
+    ['en', '🗓 12 مراجعة [QA]', 'רות (Ada)'],
+    ['zh-CN', '初次通话', '王小明'],
+    ['zh-CN', 'Ada’s review', 'Grace Hopper'],
   ] as const)(
-    'localizes verified generated titles in the %s list: %s with %s',
-    async (locale, event, name, expected) => {
+    'names a %s row by its invitee and shows the event of a generated title once: %s with %s',
+    async (locale, event, name) => {
       chooseLanguage(locale)
       const generated = booking({ eventTypeTitle: event, title: `${event} with ${name}` })
       generated.attendees = generated.attendees.map((a) => (a.isBooker ? { ...a, name } : a))
@@ -103,20 +101,15 @@ describe('the bookings list', () => {
           }),
       })
       renderApp('/app/bookings')
-      const title = await screen.findByRole('rowheader', { name: expected })
-      const link = within(title).getByRole('link', { name: expected })
-      expect(link.textContent).toBe(expected)
-      expect(Array.from(link.querySelectorAll('bdi'), (part) => part.textContent)).toEqual(
-        locale === 'en' ? [event, name] : [name, event],
-      )
+      const link = await screen.findByRole('link', { name: `${name} ${event}` })
+      const row = link.closest('li') as HTMLElement
+      // Each user-written part keeps its own text direction.
+      expect(link.querySelector('bdi')?.textContent).toBe(name)
+      expect(row.querySelector('.booking-event bdi')?.textContent).toBe(event)
       // Apostrophes in Latin titles are never widened as Chinese quotes.
-      expect(link.querySelector('.cjk-quote')).toBeNull()
-      for (const title of ['Design with my team', 'Old with Grace Hopper']) {
-        const custom = screen.getByRole('link', { name: title })
-        expect(Array.from(custom.querySelectorAll('bdi'), (part) => part.textContent)).toEqual([
-          title,
-        ])
-      }
+      expect(row.querySelector('.cjk-quote')).toBeNull()
+      // Custom and historical titles stay whole.
+      expect(bookingEvents()).toEqual([event, 'Design with my team', 'Old with Grace Hopper'])
     },
   )
 
@@ -152,11 +145,11 @@ describe('the bookings list', () => {
       },
     })
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: 'In progress' })
-    expect(screen.queryByRole('rowheader', { name: 'Ended' })).toBeNull()
+    await screen.findByRole('link', { name: bookingName('In progress') })
+    expect(screen.queryByRole('link', { name: bookingName('Ended') })).toBeNull()
     await user.click(screen.getByRole('link', { name: 'Past' }))
-    await screen.findByRole('rowheader', { name: 'Ended' })
-    expect(screen.queryByRole('rowheader', { name: 'In progress' })).toBeNull()
+    await screen.findByRole('link', { name: bookingName('Ended') })
+    expect(screen.queryByRole('link', { name: bookingName('In progress') })).toBeNull()
     const calls = api.to('GET /api/v1/bookings').map((c) => query(c.path))
     expect(calls[0]).toHaveProperty('endAfter')
     expect(calls[1]).toHaveProperty('endTo')
@@ -174,7 +167,9 @@ describe('the bookings list', () => {
         'GET /api/v1/bookings': () => json(200, { data: [current], nextCursor: null }),
       })
       renderApp('/app/bookings')
-      const row = (await screen.findByRole('rowheader', { name: 'Intro call' })).closest('tr')
+      const row = (await screen.findByRole('link', { name: bookingName('Intro call') })).closest(
+        'li',
+      )
       expect(row?.textContent).toContain(
         new Intl.DateTimeFormat(locale, {
           calendar: 'gregory',
@@ -199,7 +194,7 @@ describe('the bookings list', () => {
         }),
     })
     renderApp('/app/bookings')
-    const row = (await screen.findByRole('rowheader', { name: 'Intro call' })).closest('tr')
+    const row = (await screen.findByRole('link', { name: bookingName('Intro call') })).closest('li')
     expect(row?.textContent).toMatch(/10:00\sAM – Mar 5, 2030, 10:00\sAM/)
   })
   it('lists upcoming bookings in the host’s time zone', async () => {
@@ -220,7 +215,7 @@ describe('the bookings list', () => {
         }),
     })
     renderApp('/app/bookings')
-    const row = (await screen.findByRole('rowheader', { name: 'Intro call' })).closest('tr')
+    const row = (await screen.findByRole('link', { name: bookingName('Intro call') })).closest('li')
     const cells = within(row as HTMLElement)
     // 09:00 UTC is 10:00 in Berlin in March.
     expect(cells.getByText(/10:00\sAM – 10:30\sAM/)).toBeDefined()
@@ -228,10 +223,10 @@ describe('the bookings list', () => {
     expect(cells.getByText('grace@example.com')).toBeDefined()
     expect(cells.getByText(/\+ 1 guest/)).toBeDefined()
     expect(cells.getByText('Confirmed')).toBeDefined()
-    expect(cells.getByRole('link', { name: 'Intro call' }).getAttribute('href')).toBe(
+    expect(cells.getByRole('link', { name: bookingName('Intro call') }).getAttribute('href')).toBe(
       `/app/bookings/${BOOKING_ID}`,
     )
-    const cancelled = screen.getByRole('rowheader', { name: 'Old plan' }).closest('tr')
+    const cancelled = screen.getByRole('link', { name: bookingName('Old plan') }).closest('li')
     expect(within(cancelled as HTMLElement).getByText('Cancelled')).toBeDefined()
     expect(screen.getByText(/Times are in Europe\/Berlin, your time zone\./)).toBeDefined()
     expect(screen.getByRole('link', { name: 'Upcoming' }).getAttribute('aria-current')).toBe('page')
@@ -275,24 +270,30 @@ describe('the bookings list', () => {
           }),
       })
       renderApp('/app/bookings')
-      const original = (await screen.findByRole('rowheader', { name: 'Original time' })).closest(
-        'tr',
-      ) as HTMLElement
+      const original = (
+        await screen.findByRole('link', { name: bookingName('Original time') })
+      ).closest('li') as HTMLElement
       expect(within(original).getByText(rescheduled)).toBeDefined()
       expect(within(original).queryByText(cancelled)).toBeNull()
-      expect(within(original).getByRole('link', { name: viewSuccessor }).getAttribute('href')).toBe(
-        `/app/bookings/${successor}`,
-      )
+      expect(
+        within(original)
+          .getByRole('link', { name: new RegExp(`^${viewSuccessor}`) })
+          .getAttribute('href'),
+      ).toBe(`/app/bookings/${successor}`)
       const cancelledRow = screen
-        .getByRole('rowheader', { name: 'Cancelled meeting' })
-        .closest('tr') as HTMLElement
+        .getByRole('link', { name: bookingName('Cancelled meeting') })
+        .closest('li') as HTMLElement
       expect(within(cancelledRow).getByText(cancelled)).toBeDefined()
-      expect(within(cancelledRow).queryByRole('link', { name: viewSuccessor })).toBeNull()
+      expect(
+        within(cancelledRow).queryByRole('link', { name: new RegExp(`^${viewSuccessor}`) }),
+      ).toBeNull()
       const currentRow = screen
-        .getByRole('rowheader', { name: 'Current meeting' })
-        .closest('tr') as HTMLElement
+        .getByRole('link', { name: bookingName('Current meeting') })
+        .closest('li') as HTMLElement
       expect(within(currentRow).getByText(confirmed)).toBeDefined()
-      expect(within(currentRow).queryByRole('link', { name: viewSuccessor })).toBeNull()
+      expect(
+        within(currentRow).queryByRole('link', { name: new RegExp(`^${viewSuccessor}`) }),
+      ).toBeNull()
     },
   )
 
@@ -309,21 +310,15 @@ describe('the bookings list', () => {
       'GET /api/v1/bookings': ({ path }) => json(200, pages[query(path).cursor ?? 'first']),
     })
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: 'Call 2' })
+    await screen.findByRole('link', { name: bookingName('Call 2') })
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
-    await screen.findByRole('rowheader', { name: 'Call 4' })
+    await screen.findByRole('link', { name: bookingName('Call 4') })
     // Keyboard and screen reader users continue at the first new booking.
-    await waitForFocus(screen.getByRole('link', { name: 'Call 3' }))
+    await waitForFocus(screen.getByRole('link', { name: bookingName('Call 3') }))
     expect(screen.getByText('Showing 4 bookings.')).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
-    await screen.findByRole('rowheader', { name: 'Call 5' })
-    expect(screen.getAllByRole('rowheader').map((th) => th.textContent)).toEqual([
-      'Call 1',
-      'Call 2',
-      'Call 3',
-      'Call 4',
-      'Call 5',
-    ])
+    await screen.findByRole('link', { name: bookingName('Call 5') })
+    expect(bookingEvents()).toEqual(['Call 1', 'Call 2', 'Call 3', 'Call 4', 'Call 5'])
     expect(screen.queryByRole('button', { name: 'Show more bookings' })).toBeNull()
 
     const calls = api.to('GET /api/v1/bookings').map((c) => query(c.path))
@@ -351,7 +346,7 @@ describe('the bookings list', () => {
     renderApp('/app/bookings')
     expect(await screen.findByText('No upcoming bookings.')).toBeDefined()
     await user.click(screen.getByRole('link', { name: 'Past' }))
-    expect(await screen.findByRole('rowheader', { name: 'Intro call' })).toBeDefined()
+    expect(await screen.findByRole('link', { name: bookingName('Intro call') })).toBeDefined()
     expect(location()).toBe('/app/bookings?tab=past')
     expect(screen.getByRole('link', { name: 'Past' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByText(/Newest first\./)).toBeDefined()
@@ -375,14 +370,10 @@ describe('the bookings list', () => {
         ),
     })
     renderApp('/app/bookings?tab=past')
-    await screen.findByRole('rowheader', { name: 'Call 3' })
+    await screen.findByRole('link', { name: bookingName('Call 3') })
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
-    await screen.findByRole('rowheader', { name: 'Call 1' })
-    expect(screen.getAllByRole('rowheader').map((row) => row.textContent)).toEqual([
-      'Call 3',
-      'Call 2',
-      'Call 1',
-    ])
+    await screen.findByRole('link', { name: bookingName('Call 1') })
+    expect(bookingEvents()).toEqual(['Call 3', 'Call 2', 'Call 1'])
     const calls = api.to('GET /api/v1/bookings').map((call) => query(call.path))
     expect(calls.map((q) => q.order)).toEqual(['desc', 'desc'])
     expect(calls[1]?.endTo).toBe(calls[0]?.endTo)
@@ -415,10 +406,10 @@ describe('the bookings list', () => {
           : json(200, { data: numbered(1, 1), nextCursor: 'next' }),
     })
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: 'Call 1' })
+    await screen.findByRole('link', { name: bookingName('Call 1') })
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
     expect((await screen.findByRole('alert')).textContent).toMatch(/Could not load more bookings/)
-    expect(screen.getByRole('rowheader', { name: 'Call 1' })).toBeDefined()
+    expect(screen.getByRole('link', { name: bookingName('Call 1') })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Show more bookings' })).toBeDefined()
   })
 
@@ -439,16 +430,16 @@ describe('the bookings list', () => {
       },
     })
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: 'Call 1' })
+    await screen.findByRole('link', { name: bookingName('Call 1') })
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
-    await screen.findByRole('rowheader', { name: 'Call 2' })
+    await screen.findByRole('link', { name: bookingName('Call 2') })
     await user.click(screen.getByRole('link', { name: 'Past' }))
-    await screen.findByRole('rowheader', { name: 'Past call' })
-    expect(screen.queryByRole('rowheader', { name: 'Call 2' })).toBeNull()
+    await screen.findByRole('link', { name: bookingName('Past call') })
+    expect(screen.queryByRole('link', { name: bookingName('Call 2') })).toBeNull()
     await user.click(screen.getByRole('link', { name: 'Upcoming' }))
-    await screen.findByRole('rowheader', { name: 'Call 1' })
-    expect(screen.queryByRole('rowheader', { name: 'Call 2' })).toBeNull()
-    expect(screen.queryByRole('rowheader', { name: 'Past call' })).toBeNull()
+    await screen.findByRole('link', { name: bookingName('Call 1') })
+    expect(screen.queryByRole('link', { name: bookingName('Call 2') })).toBeNull()
+    expect(screen.queryByRole('link', { name: bookingName('Past call') })).toBeNull()
     expect(screen.getByRole('button', { name: 'Show more bookings' })).toBeDefined()
     expect(query(api.to('GET /api/v1/bookings').at(-1)?.path ?? '').cursor).toBeUndefined()
   })
@@ -596,9 +587,9 @@ describe('a booking', () => {
       const heading = await screen.findByRole('heading', { level: 1 })
       expect(heading.textContent).toBe(`Intro call${rescheduled}`)
       expect(screen.queryByText(cancelled)).toBeNull()
-      expect(screen.getByRole('link', { name: viewSuccessor }).getAttribute('href')).toBe(
-        `/app/bookings/${successor}`,
-      )
+      expect(
+        screen.getByRole('link', { name: new RegExp(`^${viewSuccessor}`) }).getAttribute('href'),
+      ).toBe(`/app/bookings/${successor}`)
       expect(screen.queryByRole('button', { name: 'Cancel booking…' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Reschedule booking…' })).toBeNull()
     },

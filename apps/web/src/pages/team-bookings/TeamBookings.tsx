@@ -3,7 +3,6 @@ import { GroupOccurrenceAttendees } from '../bookings/GroupOccurrenceAttendees.t
 import {
   NoShowAttendees,
   type NoShowChange,
-  NoShowRowControls,
   withNoShowChange,
 } from '../bookings/NoShowAttendees.tsx'
 import './team-bookings.css'
@@ -40,6 +39,7 @@ import { isMultiLineText } from '../../text.ts'
 import { useConfirmLeave, useUnsavedChanges } from '../../unsaved-changes.tsx'
 import { BookingExport } from '../bookings/BookingExport.tsx'
 import { BookingPanel, useBookingPanel, useBookingPanelTitle } from '../bookings/BookingPanel.tsx'
+import { BookingRow } from '../bookings/BookingRow.tsx'
 import { hostZone } from '../bookings/booking-format.ts'
 import { ManualRebooking } from './ManualRebooking.tsx'
 import {
@@ -555,7 +555,7 @@ function BookingList({
   const [status, setStatus] = useState<UiText>('')
   const [selected, setSelected] = useState<Booking | null>(null)
   const opener = useRef<HTMLButtonElement | null>(null)
-  const list = useRef<HTMLTableSectionElement>(null)
+  const list = useRef<HTMLUListElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const [focusId, setFocusId] = useState<string | null>(null)
   const [focusAfterCancellation, setFocusAfterCancellation] = useState(false)
@@ -944,146 +944,79 @@ function BookingList({
           </p>
         </EmptyState>
       ) : (
-        <div className="table-container">
-          <table className="table table-bookings">
-            <thead>
-              <tr>
-                <th scope="col" className="fit">
-                  {t('When')}
-                </th>
-                <th scope="col">{t('Event')}</th>
-                <th scope="col">{t('Invitee')}</th>
-                <th scope="col">{t('Hosts')}</th>
-                <th scope="col" className="fit">
-                  {t('Status')}
-                </th>
-              </tr>
-            </thead>
-            <tbody ref={list}>
-              {shown.data.map((booking) => {
-                const invitee =
-                  booking.attendees.find((person) => person.isBooker) ?? booking.attendees[0]
-                return (
-                  <tr key={booking.id}>
-                    <td data-label={t('When')} className="fit booking-when">
-                      <div className="table-value">
-                        {choiceIds.has(booking.id) && (
-                          <label className="team-bulk-check">
-                            <input
-                              type="checkbox"
-                              aria-label={t('Select booking: {event}, {time}', {
-                                event: booking.eventType?.title ?? t('Deleted event type'),
-                                time: format.dateTime(booking.start),
-                              })}
-                              aria-describedby={`select-booking-${booking.id}`}
-                              checked={selectedIds.includes(booking.id)}
-                              disabled={
-                                listBusy ||
-                                selection.loading ||
-                                (selectedIds.length >= MAX_BULK_SELECTION &&
-                                  !selectedIds.includes(booking.id))
-                              }
-                              onChange={(event) => {
-                                if (event.currentTarget.checked)
-                                  selection.setIds([...selectedIds, booking.id])
-                                else selection.setIds(selectedIds.filter((id) => id !== booking.id))
-                              }}
-                            />
-                            <span className="visually-hidden" id={`select-booking-${booking.id}`}>
-                              <bdi>{invitee?.name ?? booking.id}</bdi>
-                            </span>
-                          </label>
-                        )}
-                        <time dateTime={booking.start}>
-                          <span className="nowrap">{format.date(booking.start)}</span>{' '}
-                          <span className="nowrap">
-                            {format.timeRange(booking.start, booking.end)}
-                          </span>
-                        </time>
-                      </div>
-                    </td>
-                    <th scope="row" data-label={t('Event')} className="user-content">
-                      <button
-                        type="button"
-                        className="team-booking-open"
-                        data-booking={booking.id}
-                        aria-expanded={(selectedId ?? selected?.id) === booking.id}
-                        aria-controls={
-                          (selectedId ?? selected?.id) === booking.id
-                            ? 'team-booking-details'
-                            : undefined
-                        }
-                        onClick={(event) => {
-                          if (!confirmLeave()) return
-                          if (panel) panel.open(booking.id, event.currentTarget)
-                          else {
-                            opener.current = event.currentTarget
-                            setSelected(booking)
-                          }
-                        }}
-                      >
-                        {booking.eventType?.title == null ? (
-                          t('Deleted event type')
-                        ) : (
-                          <bdi>{booking.eventType.title}</bdi>
-                        )}
-                      </button>
-                    </th>
-                    <td data-label={t('Invitee')} className="user-content">
-                      <div className="table-value">
-                        {invitee ? (
-                          <>
-                            <bdi>{invitee.name}</bdi>
-                            <br />
-                            <BookingEmail email={invitee.email} />
-                            {booking.attendees.length > 1 && (
-                              <span className="muted">
-                                {t(' + {0} guests', { '0': booking.attendees.length - 1 })}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          t('Unknown')
-                        )}
-                      </div>
-                    </td>
-                    <td data-label={t('Hosts')} className="user-content">
-                      <div className="table-value">
-                        {booking.hosts.length ? (
-                          <ul className="plain-list team-booking-hosts">
-                            {booking.hosts.map((host) => (
-                              <li key={host.userId} dir="auto">
-                                {host.name}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          t('None')
-                        )}
-                      </div>
-                    </td>
-                    <td data-label={t('Status')} className="fit">
-                      <div className="table-value">
-                        <span
-                          className={`badge ${booking.status === 'cancelled' ? (booking.isRescheduled ? '' : 'badge-danger') : 'badge-success'}`}
-                        >
-                          {t(bookingStatus(booking))}
-                        </span>
-                        <NoShowRowControls
+        <ul
+          className="row-list"
+          // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+          role="list"
+          aria-labelledby="team-bookings-list-heading"
+          ref={list}
+        >
+          {shown.data.map((booking) => {
+            const isOpen = (selectedId ?? selected?.id) === booking.id
+            return (
+              <BookingRow
+                key={booking.id}
+                booking={booking}
+                event={
+                  booking.eventType?.title == null ? (
+                    t('Deleted event type')
+                  ) : (
+                    <bdi>{booking.eventType.title}</bdi>
+                  )
+                }
+                hosts={booking.hosts}
+                status={bookingStatus(booking)}
+                format={format}
+                select={
+                  choices.length > 0 && (
+                    <span className="row-select">
+                      {choiceIds.has(booking.id) && (
+                        <BulkCheckbox
                           booking={booking}
-                          expectedOrganizationId={expectedOrganizationId}
-                          disabled={!!conflict}
-                          onChanged={(change) => applyNoShow(booking.id, change, true)}
-                          onError={handleAccessError}
+                          time={format.dateTime(booking.start)}
+                          checked={selectedIds.includes(booking.id)}
+                          disabled={
+                            listBusy ||
+                            selection.loading ||
+                            (selectedIds.length >= MAX_BULK_SELECTION &&
+                              !selectedIds.includes(booking.id))
+                          }
+                          onChange={(checked) =>
+                            selection.setIds(
+                              checked
+                                ? [...selectedIds, booking.id]
+                                : selectedIds.filter((id) => id !== booking.id),
+                            )
+                          }
                         />
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                      )}
+                    </span>
+                  )
+                }
+                renderName={(name) => (
+                  <button
+                    {...name}
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-controls={isOpen ? 'team-booking-details' : undefined}
+                    onClick={(event) => {
+                      if (!confirmLeave()) return
+                      if (panel) panel.open(booking.id, event.currentTarget)
+                      else {
+                        opener.current = event.currentTarget
+                        setSelected(booking)
+                      }
+                    }}
+                  />
+                )}
+                expectedOrganizationId={expectedOrganizationId}
+                disabled={!!conflict}
+                onChanged={(change) => applyNoShow(booking.id, change, true)}
+                onError={handleAccessError}
+              />
+            )
+          })}
+        </ul>
       )}
       {moreError && (
         <p className="alert alert-error" role="alert">
@@ -1197,14 +1130,38 @@ function BookingList({
   )
 }
 
-function BookingEmail({ email }: { email: string }) {
-  const separator = email.lastIndexOf('@') + 1
+function BulkCheckbox({
+  booking,
+  time,
+  checked,
+  disabled,
+  onChange,
+}: {
+  booking: Booking
+  time: string
+  checked: boolean
+  disabled: boolean
+  onChange: (checked: boolean) => void
+}) {
+  const { t } = useI18n()
+  const invitee = booking.attendees.find((person) => person.isBooker) ?? booking.attendees[0]
   return (
-    <bdi dir="ltr" className="muted team-booking-email">
-      <span>{email.slice(0, separator)}</span>
-      <wbr />
-      <span>{email.slice(separator)}</span>
-    </bdi>
+    <label className="team-bulk-check">
+      <input
+        type="checkbox"
+        aria-label={t('Select booking: {event}, {time}', {
+          event: booking.eventType?.title ?? t('Deleted event type'),
+          time,
+        })}
+        aria-describedby={`select-booking-${booking.id}`}
+        checked={checked}
+        disabled={disabled}
+        onChange={(event) => onChange(event.currentTarget.checked)}
+      />
+      <span className="visually-hidden" id={`select-booking-${booking.id}`}>
+        <bdi>{invitee?.name ?? booking.id}</bdi>
+      </span>
+    </label>
   )
 }
 

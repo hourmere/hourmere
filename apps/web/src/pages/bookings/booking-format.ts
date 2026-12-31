@@ -15,6 +15,12 @@ export function bookingTitle(
   return { key: '{event} with {host}', values: { event, host: invitee.name } }
 }
 
+/** What was booked, where the invitee's name is already shown: a custom title stays whole. */
+export function bookedEvent(booking: Booking): string {
+  const title = bookingTitle(booking)
+  return 'literal' in title ? title.literal : title.values.event
+}
+
 /** Mutation responses omit host-read metadata; keep it only for the same booking. */
 export function bookingUpdate(current: Booking, updated: Booking): Booking {
   if (current.id !== updated.id) return updated

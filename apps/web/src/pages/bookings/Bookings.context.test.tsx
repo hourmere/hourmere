@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chooseLanguage } from '../../i18n/store.ts'
+import { bookingName } from '../../test/booking-rows.ts'
 import {
   fakeApi,
   json,
@@ -56,7 +57,7 @@ describe('the team bookings shortcut on the host list', () => {
         'GET /api/v1/bookings': list,
       })
       renderApp('/app/bookings')
-      await screen.findByRole('rowheader', { name: 'Intro call' })
+      await screen.findByRole('link', { name: bookingName('Intro call') })
       expect(screen.queryByRole('link', link)).toBeNull()
 
       await membership.answer(
@@ -81,7 +82,7 @@ describe('the team bookings shortcut on the host list', () => {
   it('keeps the personal space introduction without a team link', async () => {
     fakeApi({ ...signedInAs(ME), ...profile(), 'GET /api/v1/bookings': list })
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: 'Intro call' })
+    await screen.findByRole('link', { name: bookingName('Intro call') })
     expect(screen.queryByRole('link', link)).toBeNull()
     expect(screen.getByText('Review and manage the meetings you host.')).toBeDefined()
   })

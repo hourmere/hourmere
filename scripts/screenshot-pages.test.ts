@@ -137,10 +137,7 @@ async function verifyPreparation(open = openScreenshotPage) {
       expect(calls, 'availability details readiness').toContainEqual(['wait', 'Weekly hours'])
       expect(calls, 'availability overrides readiness').toContainEqual(['wait', 'Date overrides'])
     } else {
-      expect(calls, 'all seeded rows ready').toContainEqual([
-        'wait',
-        id === 'event-types' ? '.row-list > .row[2]' : '.table-bookings tbody tr[2]',
-      ])
+      expect(calls, 'all seeded rows ready').toContainEqual(['wait', '.row-list > .row[2]'])
     }
     expect(calls, 'loading statuses settled').toContainEqual(['ready'])
     expect(calls.at(-1), 'fonts and geometry settled last').toEqual([
@@ -173,7 +170,7 @@ describe('product screenshot preparation', () => {
     ["await page.getByRole('button', { name: 'Confirm booking', exact: true }).click()", ''],
     ['await manageLink.waitFor()', ''],
     ["input.value = 'https://hourmere.example.com/booking#token=example-manage-link'", ''],
-    ["await page.locator('.table-bookings tbody tr').nth(2).waitFor()", ''],
+    ["await page.locator('.row-list > .row').nth(2).waitFor()", ''],
     ['await page.evaluate(settleAuditLayout)', ''],
   ])
     it(`detects broken preparation: ${before}`, async () => {

@@ -54,7 +54,7 @@ const longEmail = `${'invitee'.repeat(20)}@example.test`
 describe.each(['en', 'zh-CN'] as const)('table card markup in %s', (language) => {
   const zh = language === 'zh-CN'
 
-  it('keeps the booking title, date, invitee and status available in both layouts', async () => {
+  it('names a booking row by its invitee and keeps the title, date and email in it', async () => {
     chooseLanguage(language)
     const data = booking()
     fakeApi({
@@ -74,19 +74,26 @@ describe.each(['en', 'zh-CN'] as const)('table card markup in %s', (language) =>
         }),
     })
     renderApp('/app/bookings')
-    await screen.findByRole('rowheader', { name: longName })
-    expectCardMarkup(
-      screen.getByRole('table'),
-      'bookings',
-      zh ? ['时间', '受邀人', '状态'] : ['When', 'Invitee', 'Status'],
-    )
-    // When and status shrink to their one-line values; title and invitee take the rest.
-    expectCellKinds(screen.getByRole('table'), { userContent: [1, 2], nowrap: [], fit: [0, 3] })
-    const when = screen.getByRole('table').querySelector('td.booking-when')
-    expect(when?.querySelectorAll('time > .nowrap')).toHaveLength(2)
-    expect(screen.getByText(longEmail)).toBeDefined()
+    const event = await screen.findByText(longName)
+    const row = event.closest('li') as HTMLElement
     expect(
-      screen.getByRole('link', { name: zh ? '查看改期后的预约' : 'View rescheduled booking' }),
+      within(
+        screen.getByRole('list', { name: zh ? '即将到来的预约' : 'Upcoming bookings' }),
+      ).getAllByRole('listitem'),
+    ).toContain(row)
+    // The invitee names the row; the details follow in one line, with the date and time apart.
+    const details = [...(row.querySelector('.row-meta')?.children ?? [])]
+    expect(details.map((detail) => detail.tagName)).toEqual(['TIME', 'SPAN', 'SPAN'])
+    expect(details[0]?.children).toHaveLength(2)
+    expect(details[2]?.textContent).toBe(longEmail)
+    // Without column headers, each link says which booking it is about.
+    const links = within(row).getAllByRole('link')
+    expect(links[0]?.textContent).toBe('Grace Hopper')
+    expect(within(row).getAllByRole('link', { name: /Grace Hopper/ })).toEqual(links)
+    expect(
+      within(row).getByRole('link', {
+        name: zh ? /^查看改期后的预约/ : /^View rescheduled booking/,
+      }),
     ).toBeDefined()
   })
 

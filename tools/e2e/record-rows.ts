@@ -1,0 +1,187 @@
+import { expect, type Locator, type Page } from '@playwright/test'
+import type { components } from '../../apps/web/src/api/schema.d.ts'
+import type { FixtureApp } from './fixtures.ts'
+import { widenText } from './wide-text.ts'
+
+type Schemas = components['schemas']
+
+/** The three layouts of the admin shell: a phone, a tablet beside the sidebar and a desktop. */
+export const ROW_WIDTHS = [390, 820, 1180] as const
+
+export async function openInLocale(page: Page, app: FixtureApp, path: string, locale: string) {
+  await page
+    .context()
+    .addCookies([{ name: 'hourmere-language', value: locale, url: app.url, sameSite: 'Lax' }])
+  await page.goto(app.url + path)
+  await expect(page.locator('html')).toHaveAttribute('lang', locale)
+}
+
+/** What is wrong with the rows of one list as drawn now; empty when all is well. */
+function rowProblems(list: Element, maxHeight: number): string[] {
+  const problems: string[] = []
+  const root = document.documentElement
+  if (root.scrollWidth > root.clientWidth)
+    problems.push(`the page scrolls sideways: ${root.scrollWidth} > ${root.clientWidth}`)
+  const outer = list.getBoundingClientRect()
+  for (const [index, row] of [...list.querySelectorAll(':scope > .row')].entries()) {
+    const label = `row ${index + 1}`
+    const box = row.getBoundingClientRect()
+    const extra = row.querySelector(':scope > .row-more')?.getBoundingClientRect().height ?? 0
+    if (box.height - extra > maxHeight) problems.push(`${label} is ${box.height}px high`)
+    if (box.height < 64) problems.push(`${label} is only ${box.height}px high`)
+    const controls = [...row.querySelectorAll('.row-actions :is(a, button, input)')]
+      .map((control) => control.getBoundingClientRect())
+      .filter(({ width }) => width > 0)
+    const middles = controls.map(({ top, bottom }) => (top + bottom) / 2)
+    if (middles.length && Math.max(...middles) - Math.min(...middles) > 2)
+      problems.push(`${label} has its controls on several lines`)
+    const body = row.querySelector('.row-body')?.getBoundingClientRect()
+    if (!body || body.width < 120) problems.push(`${label} leaves ${body?.width}px for its text`)
+    for (const { left, right, top, bottom } of controls) {
+      if (right > outer.right + 0.5) problems.push(`${label} has a control outside the list`)
+      if (
+        body &&
+        left < body.right - 0.5 &&
+        right > body.left &&
+        top < body.bottom - 0.5 &&
+        bottom > body.top
+      )
+        problems.push(`${label} has a control over its text`)
+    }
+    for (const piece of row.querySelectorAll('time > span, .nowrap')) {
+      const range = document.createRange()
+      range.selectNodeContents(piece)
+      const text = range.getBoundingClientRect()
+      const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)))
+      if (lines.size > 1) problems.push(`${label} splits "${piece.textContent}"`)
+      if (text.right > (body?.right ?? 0) + 1)
+        problems.push(`${label} cuts "${piece.textContent}" off`)
+    }
+    const name = row.querySelector('.row-name')?.getBoundingClientRect()
+    if (!name || name.right > (body?.right ?? 0) + 1)
+      problems.push(`${label} does not fit its name`)
+  }
+  return problems
+}
+
+/**
+ * Measures a list at every shell layout, with this machine's font and with a wider one. The
+ * wider text stays until the page is loaded again.
+ */
+export async function expectCompactRows(
+  page: Page,
+  list: Locator,
+  maxHeights: Readonly<Record<(typeof ROW_WIDTHS)[number], number>>,
+  label: string,
+) {
+  await expect(list.locator(':scope > .row').first()).toBeVisible()
+  for (const wide of [false, true]) {
+    if (wide) await widenText(page)
+    for (const width of ROW_WIDTHS) {
+      await page.setViewportSize({ width, height: 900 })
+      // Wider text can need one more line, never a stack of them.
+      const problems = await list.evaluate(rowProblems, maxHeights[width] + (wide ? 24 : 0))
+      expect(problems, `${label} at ${width}px${wide ? ' in wide text' : ''}`).toEqual([])
+    }
+  }
+}
+
+const attendee = (name: string, email: string, more: object = {}) => ({
+  id: crypto.randomUUID(),
+  name,
+  email,
+  timeZone: 'America/New_York',
+  locale: 'en',
+  isBooker: true,
+  noShowMarkedAt: null,
+  noShowMarkedBy: null,
+  ...more,
+})
+const id = (number: number) => `b0000000-0000-7000-8000-${String(number).padStart(12, '0')}`
+
+/** One booking in each state that adds something to a row, with ordinary and long names. */
+function sampleBookings() {
+  const past = { start: '2026-11-25T14:00:00Z', end: '2026-11-25T14:30:00Z', canManageNoShow: true }
+  const base = {
+    series: null,
+    status: 'confirmed',
+    start: '2099-11-25T14:00:00Z',
+    end: '2099-11-25T14:30:00Z',
+    title: 'Product demo',
+    eventTypeTitle: 'Product demo',
+    source: 'web',
+    rescheduledToId: null,
+    canManageNoShow: false,
+    location: null,
+    responses: {},
+    attendees: [attendee('Grace Hopper', 'grace@example.com')],
+  }
+  return [
+    { ...base, id: id(1) },
+    {
+      ...base,
+      id: id(2),
+      start: '2099-11-26T04:30:00Z',
+      end: '2099-11-26T05:15:00Z',
+      title: 'Quarterly planning review with the wider product team and guests',
+      attendees: [
+        attendee('Alexandria Montgomery-Fitzgerald', 'alexandria.montgomery@example.org'),
+        attendee('Alan Turing', 'alan@example.com', { isBooker: false }),
+      ],
+      series: { id: id(90), ordinal: 2, count: 12 },
+    },
+    { ...base, ...past, id: id(3) },
+    {
+      ...base,
+      ...past,
+      id: id(4),
+      attendees: [
+        attendee('王小明', 'xiaoming@example.com', { noShowMarkedAt: '2026-11-25T14:10:00Z' }),
+      ],
+    },
+    {
+      ...base,
+      ...past,
+      id: id(5),
+      attendees: [
+        attendee('Grace Hopper', 'grace@example.com'),
+        attendee('Alan Turing', 'alan@example.com', { isBooker: false }),
+      ],
+    },
+    { ...base, id: id(6), status: 'cancelled' },
+    { ...base, id: id(7), status: 'cancelled', rescheduledToId: id(8) },
+    { ...base, id: id(8), source: 'import', managementPolicy: 'read_only' },
+  ]
+}
+
+export async function mockHostBookings(page: Page) {
+  await page.route(/\/api\/v1\/bookings\?/, (route) =>
+    route.fulfill({ json: { data: sampleBookings(), nextCursor: null } }),
+  )
+}
+
+export async function mockTeamBookings(page: Page, bulk = false) {
+  const hosts = ['Liam Los Angeles', 'Berta Berlin', '陈思远'].map((name, index) => ({
+    userId: id(50 + index),
+    name,
+    timeZone: 'Europe/Berlin',
+    isCurrentMember: true,
+  }))
+  const data = sampleBookings().map((booking, index) => ({
+    ...booking,
+    isRescheduled: booking.rescheduledToId !== null,
+    cancelledAt: booking.status === 'cancelled' ? '2026-11-24T14:00:00Z' : null,
+    eventType:
+      index === 5 ? null : { id: id(70), title: booking.eventTypeTitle, publicBookingPath: null },
+    hosts: hosts.slice(0, index === 7 ? 0 : 1 + (index % 3)),
+  })) as unknown as Schemas['TeamAdminBooking'][]
+  await page.route(/\/api\/v1\/team\/bookings\?/, (route) =>
+    route.fulfill({
+      json: {
+        data,
+        nextCursor: null,
+        ...(bulk && { bulkPageToken: 'page-1', bulkPageExpiresAt: '2099-01-01T00:00:00Z' }),
+      },
+    }),
+  )
+}

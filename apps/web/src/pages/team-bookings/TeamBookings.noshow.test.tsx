@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Schemas } from '../../api/client.ts'
 import { AppShell, RequireSession, SessionLayout, TeamBookingsPage } from '../../lazy-pages.tsx'
+import { bookingName } from '../../test/booking-rows.ts'
 import {
   fakeApi,
   json,
@@ -91,8 +92,8 @@ const echo: Routes[string] = ({ body }) =>
     noShowMarkedBy: TEAM.user.id,
   })
 async function row() {
-  const button = await screen.findByRole('button', { name: 'Team discovery call' })
-  const tr = button.closest('tr')
+  const button = await screen.findByRole('button', { name: bookingName('Team discovery call') })
+  const tr = button.closest('li')
   if (!tr) throw new Error('Missing row')
   return within(tr)
 }
@@ -111,7 +112,7 @@ describe('team bookings list no-show controls', () => {
     const user = userEvent.setup()
     const cells = await row()
     await user.click(cells.getByRole('button', { name: 'Mark Grace Hopper as a no-show' }))
-    await user.click(cells.getByRole('button', { name: 'Team discovery call' }))
+    await user.click(cells.getByRole('button', { name: bookingName('Team discovery call') }))
     const panel = await findDetail()
     await pending.answer(
       json(200, {
@@ -159,7 +160,7 @@ describe('team bookings list no-show controls', () => {
     ).toBeTruthy()
     const button = cells.getByRole('button', { name: 'Mark Grace Hopper as a no-show' })
     expect((button as HTMLButtonElement).disabled).toBe(true)
-    await user.click(cells.getByRole('button', { name: 'Team discovery call' }))
+    await user.click(cells.getByRole('button', { name: bookingName('Team discovery call') }))
     const panel = await findDetail()
     const inDetail = panel.getByRole('button', { name: 'Mark Grace Hopper as a no-show' })
     expect((inDetail as HTMLButtonElement).disabled).toBe(true)
@@ -189,7 +190,7 @@ it('keeps row and details synchronized when a pending next page arrives after ma
   renderApp(PAGE)
   const cells = await row()
   await userEvent.click(screen.getByRole('button', { name: 'Show more bookings' }))
-  await userEvent.click(cells.getByRole('button', { name: 'Team discovery call' }))
+  await userEvent.click(cells.getByRole('button', { name: bookingName('Team discovery call') }))
   const panel = await findDetail()
   await userEvent.click(panel.getByRole('button', { name: 'Mark Grace Hopper as a no-show' }))
   await panel.findByRole('button', { name: 'Clear no-show for Grace Hopper' })
@@ -222,7 +223,9 @@ it('preserves two row marks whose responses arrive in the same render batch', as
   })
   renderApp(PAGE)
   const firstRow = await row()
-  const secondElement = (await screen.findByRole('button', { name: 'Second call' })).closest('tr')
+  const secondElement = (
+    await screen.findByRole('button', { name: bookingName('Second call') })
+  ).closest('li')
   if (!secondElement) throw new Error('Missing second row')
   const secondRow = within(secondElement)
   await userEvent.click(firstRow.getByRole('button', { name: 'Mark Grace Hopper as a no-show' }))
@@ -247,7 +250,7 @@ it('shares one pending write lock between a row and its details', async () => {
   renderApp(PAGE)
   const cells = await row()
   await userEvent.click(cells.getByRole('button', { name: 'Mark Grace Hopper as a no-show' }))
-  await userEvent.click(cells.getByRole('button', { name: 'Team discovery call' }))
+  await userEvent.click(cells.getByRole('button', { name: bookingName('Team discovery call') }))
   const panel = await findDetail()
   const detailButton = panel.getByRole('button', { name: 'Mark Grace Hopper as a no-show' })
   expect((detailButton as HTMLButtonElement).disabled).toBe(true)
@@ -301,17 +304,17 @@ it('applies a late detail mark after closing details and refreshing through anot
   })
   renderApp(PAGE)
   const cells = await row()
-  await userEvent.click(cells.getByRole('button', { name: 'Team discovery call' }))
+  await userEvent.click(cells.getByRole('button', { name: bookingName('Team discovery call') }))
   const panel = await findDetail()
   await userEvent.click(panel.getByRole('button', { name: 'Mark Grace Hopper as a no-show' }))
   await userEvent.click(screen.getByRole('button', { name: 'Close details' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Future call' }))
+  await userEvent.click(screen.getByRole('button', { name: bookingName('Future call') }))
   await userEvent.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
   await userEvent.click(screen.getByRole('button', { name: 'Cancel booking' }))
   await screen.findByText('The booking is cancelled.')
   // The panel preserves existing rows during refresh; row() alone can still return
   // the old snapshot. Wait for data unique to the completed refresh before the mark.
-  await screen.findByRole('button', { name: 'Refreshed future call' })
+  await screen.findByRole('button', { name: bookingName('Refreshed future call') })
   await pending.answer(
     json(200, {
       attendeeId: GRACE,

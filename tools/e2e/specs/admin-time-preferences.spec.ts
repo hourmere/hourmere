@@ -107,7 +107,7 @@ test('booking times and availability follow the signed-in preferences without ch
       })
       const range = `${time.format(new Date(booking.start))} – ${time.format(new Date(booking.end))}`
       await page.goto(`${app.url}/app/bookings`)
-      const listed = page.getByRole('row').filter({ hasText: 'Fixture Invitee' })
+      const listed = page.getByRole('listitem').filter({ hasText: 'Fixture Invitee' })
       await expect(listed.locator('time')).toHaveAttribute('datetime', booking.start)
       await expect(listed.locator('time span').last()).toHaveText(range)
 

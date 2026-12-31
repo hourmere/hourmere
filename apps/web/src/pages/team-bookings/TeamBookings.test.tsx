@@ -5,6 +5,7 @@ import type { Schemas } from '../../api/client.ts'
 import { chooseLanguage } from '../../i18n/store.ts'
 import { AppShell, RequireSession, SessionLayout, TeamBookingsPage } from '../../lazy-pages.tsx'
 import { instantOf } from '../../public/time.ts'
+import { bookingEvents, bookingName } from '../../test/booking-rows.ts'
 import {
   fakeApi,
   json,
@@ -110,9 +111,10 @@ function server(overrides: Routes = {}, role = 'owner', me = TEAM) {
 const query = (path: string) =>
   Object.fromEntries(new URL(path, 'http://example.test').searchParams)
 const detail = () => screen.getByRole('region', { name: 'Team booking details' })
-const titleButton = (title = 'Team discovery call') => screen.getByRole('button', { name: title })
+const titleButton = (title = 'Team discovery call') =>
+  screen.getByRole('button', { name: bookingName(title) })
 async function openDetail(user = userEvent.setup()) {
-  await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+  await user.click(await screen.findByRole('button', { name: bookingName('Team discovery call') }))
   await screen.findByRole('region', { name: 'Team booking details' })
   return user
 }
@@ -153,7 +155,7 @@ describe('team bookings access and context', () => {
     async (role) => {
       const api = server({}, role)
       renderApp(PAGE)
-      await screen.findByRole('button', { name: 'Team discovery call' })
+      await screen.findByRole('button', { name: bookingName('Team discovery call') })
       const main = within(screen.getByRole('main'))
       expect(main.getByRole('heading', { name: 'Team bookings', level: 1 })).toBeDefined()
       expect(main.getByText(TEAM.organization.name)).toBeDefined()
@@ -246,7 +248,7 @@ describe('team bookings access and context', () => {
       },
     })
     renderApp(PAGE)
-    await screen.findByRole('button', { name: 'Team discovery call' })
+    await screen.findByRole('button', { name: bookingName('Team discovery call') })
     await user.click(screen.getByRole('button', { name: /Switch space/ }))
     await user.click(screen.getByRole('menuitemradio', { name: 'Personal' }))
     await screen.findByRole('heading', { name: 'Team bookings are not available in this space.' })
@@ -285,7 +287,7 @@ describe('team bookings access and context', () => {
     await waitFor(() => expect(query(api.to(LIST).at(-1)?.path ?? '').status).toBe('cancelled'))
     active = OTHER_TEAM
     await act(async () => fireEvent.focus(window))
-    await screen.findByRole('button', { name: 'New team meeting' })
+    await screen.findByRole('button', { name: bookingName('New team meeting') })
     expect(screen.queryByText('Team discovery call')).toBeNull()
     expect(screen.queryByRole('region', { name: 'Team booking details' })).toBeNull()
     expect(api.to(LIST)).toHaveLength(3)
@@ -321,11 +323,11 @@ describe('team bookings access and context', () => {
       },
     })
     renderApp(PAGE)
-    await screen.findByRole('button', { name: 'Team discovery call' })
+    await screen.findByRole('button', { name: bookingName('Team discovery call') })
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
     active = OTHER_TEAM
     await act(async () => fireEvent.focus(window))
-    await screen.findByRole('button', { name: 'New team meeting' })
+    await screen.findByRole('button', { name: bookingName('New team meeting') })
     await pending.answer(
       json(200, {
         data: [
@@ -353,7 +355,7 @@ describe('team bookings list and DTO details', () => {
     const api = server()
     const user = userEvent.setup()
     renderApp(PAGE)
-    await screen.findByRole('button', { name: 'Team discovery call' })
+    await screen.findByRole('button', { name: bookingName('Team discovery call') })
     expect(query(api.to(LIST)[0]?.path ?? '')).toMatchObject({ order: 'asc', limit: '25' })
     expect(query(api.to(LIST)[0]?.path ?? '').endAfter).toBeDefined()
     await user.click(screen.getByRole('link', { name: 'Past' }))
@@ -374,7 +376,7 @@ describe('team bookings list and DTO details', () => {
     const api = server()
     const user = userEvent.setup()
     renderApp(PAGE)
-    await screen.findByRole('button', { name: 'Team discovery call' })
+    await screen.findByRole('button', { name: bookingName('Team discovery call') })
     await user.click(screen.getByText('Filter bookings', { selector: 'summary' }))
     const values: Record<string, [string, string]> = {
       from: ['Starts at or after', '2030-03-01T00:00'],
@@ -433,7 +435,7 @@ describe('team bookings list and DTO details', () => {
         }),
     })
     renderApp(PAGE)
-    await screen.findByRole('button', { name: 'First server row' })
+    await screen.findByRole('button', { name: bookingName('First server row') })
     await user.click(screen.getByText('Filter bookings', { selector: 'summary' }))
     await user.selectOptions(screen.getByLabelText('Status'), 'confirmed')
     await user.selectOptions(screen.getByLabelText('Order'), 'desc')
@@ -443,13 +445,9 @@ describe('team bookings list and DTO details', () => {
     expect(first).toMatchObject({ order: 'desc', status: 'confirmed' })
     expect(first.cursor).toBeUndefined()
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
-    await screen.findByRole('button', { name: 'Second server row' })
+    await screen.findByRole('button', { name: bookingName('Second server row') })
     expect(query(api.to(LIST).at(-1)?.path ?? '')).toEqual({ ...first, cursor: 'page-two' })
-    expect(
-      within(screen.getByRole('table'))
-        .getAllByRole('rowheader')
-        .map((cell) => cell.textContent),
-    ).toEqual(['First server row', 'Second server row'])
+    expect(bookingEvents()).toEqual(['First server row', 'Second server row'])
     expect(screen.queryByRole('button', { name: 'Show more bookings' })).toBeNull()
   })
 
@@ -465,7 +463,7 @@ describe('team bookings list and DTO details', () => {
     })
     renderApp(PAGE)
     const user = userEvent.setup()
-    await screen.findByRole('button', { name: 'Team discovery call' })
+    await screen.findByRole('button', { name: bookingName('Team discovery call') })
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
     expect(titleButton()).toBeDefined()
     await pending.answer(json(500, { error: 'internal_error' }))
@@ -492,7 +490,7 @@ describe('team bookings list and DTO details', () => {
     })
     renderApp(PAGE)
     const user = userEvent.setup()
-    await screen.findByRole('button', { name: 'Team discovery call' })
+    await screen.findByRole('button', { name: bookingName('Team discovery call') })
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
     await screen.findByText('Team bookings access is no longer available.')
     expect(screen.queryByRole('table')).toBeNull()
@@ -537,8 +535,8 @@ describe('team bookings list and DTO details', () => {
         }),
     })
     renderApp(PAGE)
-    const button = await screen.findByRole('button', { name: title })
-    expect(button.querySelector('bdi')?.textContent).toBe(title)
+    const button = await screen.findByRole('button', { name: bookingName(title) })
+    expect(button.closest('li')?.querySelector('.booking-event bdi')?.textContent).toBe(title)
     await userEvent.click(button)
     await screen.findByRole('region', { name: 'Team booking details' })
     const panel = within(detail())
@@ -589,7 +587,7 @@ describe('team bookings list and DTO details', () => {
     const user = userEvent.setup()
     server()
     renderApp(PAGE)
-    const opener = await screen.findByRole('button', { name: 'Team discovery call' })
+    const opener = await screen.findByRole('button', { name: bookingName('Team discovery call') })
     opener.focus()
     await user.keyboard('{Enter}')
     await screen.findByRole('heading', { name: 'Team booking details' })
@@ -611,7 +609,9 @@ describe('team bookings list and DTO details', () => {
     })
     server({ [LIST]: () => json(200, { data: [dto], nextCursor: null }) })
     renderApp(PAGE)
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Deleted event type' }))
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: bookingName('Deleted event type') }))
     const panel = within(await screen.findByRole('region', { name: 'Team booking details' }))
     expect(panel.getByText('Deleted event type')).toBeDefined()
     const cancelledAt = panel.getByText('Cancelled', {
@@ -665,7 +665,7 @@ describe('team booking cancellation', () => {
         }),
     })
     renderApp(PAGE)
-    await screen.findByRole('button', { name: 'Team discovery call' })
+    await screen.findByRole('button', { name: bookingName('Team discovery call') })
     await userEvent.click(screen.getByText('Filter bookings', { selector: 'summary' }))
     const user = await openDetail()
     await user.click(screen.getByRole('button', { name: 'Cancel booking…' }))
@@ -770,11 +770,11 @@ describe('team booking cancellation', () => {
     })
     renderApp(PAGE)
     const user = userEvent.setup()
-    await screen.findByRole('button', { name: 'Team discovery call' })
+    await screen.findByRole('button', { name: bookingName('Team discovery call') })
     await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
     await openDetail(user)
     await confirmCancellation(user)
-    await waitFor(() => expect(titleButton().closest('tr')?.textContent).toContain('Cancelled'))
+    await waitFor(() => expect(titleButton().closest('li')?.textContent).toContain('Cancelled'))
     await pending.answer(
       json(200, {
         data: [
@@ -791,7 +791,7 @@ describe('team booking cancellation', () => {
       }),
     )
     expect(screen.queryByText('Stale next page row')).toBeNull()
-    expect(titleButton().closest('tr')?.textContent).toContain('Cancelled')
+    expect(titleButton().closest('li')?.textContent).toContain('Cancelled')
     expect(screen.queryByRole('button', { name: 'Show more bookings' })).toBeNull()
     expect(api.to(LIST)).toHaveLength(3)
   })
@@ -851,7 +851,7 @@ describe('team bookings states and translations', () => {
       'Could not load team bookings.',
     )
     await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }))
-    await screen.findByRole('button', { name: 'Team discovery call' })
+    await screen.findByRole('button', { name: bookingName('Team discovery call') })
     expect(api.to(LIST)).toHaveLength(2)
   })
 
@@ -889,7 +889,9 @@ describe('team bookings states and translations', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('无法加载团队预约。')
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: '重试' }))
-    await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+    await user.click(
+      await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+    )
     const panel = within(await screen.findByRole('region', { name: '团队预约详情' }))
     expect(panel.getAllByRole('term').map((term) => term.textContent)).toEqual([
       '活动',

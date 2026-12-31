@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '../../api/client.ts'
 import { AppShell, RequireSession, SessionLayout, TeamBookingsPage } from '../../lazy-pages.tsx'
+import { bookingName } from '../../test/booking-rows.ts'
 import {
   fakeApi,
   json,
@@ -94,10 +95,18 @@ function expectNavigationLink() {
   expect(screen.getByRole('link', { name: 'Team bookings' })).toBeDefined()
   fireEvent.click(toggle)
 }
+// The open details hide the list's heading, and with it the name of the list.
+function bookingList() {
+  const button = screen.getByRole('button', {
+    name: bookingName('Team discovery call'),
+    hidden: true,
+  })
+  return button.closest('ul') as HTMLElement
+}
 async function openDraft() {
   renderApp(PAGE)
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+  await user.click(await screen.findByRole('button', { name: bookingName('Team discovery call') }))
   expectNavigationLink()
   await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
   await user.type(screen.getByLabelText(/Reason/), 'Draft reason')
@@ -105,11 +114,11 @@ async function openDraft() {
     user,
     detail: screen.getByRole('region', { name: 'Team booking details' }),
     draft: screen.getByDisplayValue('Draft reason'),
-    list: screen.getByRole('table', { hidden: true }),
+    list: bookingList(),
   }
 }
 function expectDraftKept(opened: Awaited<ReturnType<typeof openDraft>>) {
-  expect(screen.getByRole('table', { hidden: true })).toBe(opened.list)
+  expect(bookingList()).toBe(opened.list)
   expect(screen.getByRole('region', { name: 'Team booking details' })).toBe(opened.detail)
   expect(screen.getByDisplayValue('Draft reason')).toBe(opened.draft)
   expectNavigationLink()
@@ -331,7 +340,7 @@ describe('team bookings membership refresh', () => {
     expect(main.getByText('Admin')).toBeDefined()
     expect(main.queryByText('Owner')).toBeNull()
     expectNavigationLink()
-    expect(screen.getByRole('table', { hidden: true })).toBeDefined()
+    expect(bookingList()).toBeDefined()
     expect(
       screen.queryByRole('heading', { name: 'Team bookings access is no longer available.' }),
     ).toBeNull()

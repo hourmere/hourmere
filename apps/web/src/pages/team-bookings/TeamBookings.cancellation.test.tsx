@@ -6,6 +6,7 @@ import * as formatting from '../../format.ts'
 import { chooseLanguage } from '../../i18n/store.ts'
 import { AppShell, RequireSession, SessionLayout, TeamBookingsPage } from '../../lazy-pages.tsx'
 import styles from '../../styles.css?raw'
+import { bookingName } from '../../test/booking-rows.ts'
 import {
   fakeApi,
   json,
@@ -119,7 +120,9 @@ describe('team booking cancellation refusals', () => {
     })
     const user = userEvent.setup()
     renderApp(PAGE)
-    await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+    await user.click(
+      await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+    )
     await cancelFromDetail(user)
     await screen.findByRole('heading', { name: 'Team bookings access is no longer available.' })
     expect(screen.queryByRole('table')).toBeNull()
@@ -174,7 +177,9 @@ describe('team booking cancellation refusals', () => {
       })
       const user = userEvent.setup()
       renderApp(PAGE)
-      await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+      await user.click(
+        await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+      )
       await user.click(await screen.findByRole('button', { name: copy.openCancel }))
       await user.type(screen.getByLabelText(copy.reason), 'Keep this explanation')
       const roleChecksBeforeCancellation = api.to(
@@ -185,7 +190,10 @@ describe('team booking cancellation refusals', () => {
       expect(screen.getByRole('link', { name: copy.nav, hidden: true })).toBeDefined()
       expect(screen.queryByText(copy.revoked)).toBeNull()
       expect(screen.getByDisplayValue('Keep this explanation')).toBeDefined()
-      await screen.findByRole('button', { name: 'Updated unavailable meeting', hidden: true })
+      await screen.findByRole('button', {
+        name: bookingName('Updated unavailable meeting'),
+        hidden: true,
+      })
       const panel = screen.getByRole('region', { name: copy.detail })
       expect(await within(panel).findByText('Updated unavailable meeting')).toBeDefined()
       expect(api.to('GET /api/auth/organization/get-active-member').length).toBeGreaterThan(
@@ -252,7 +260,9 @@ describe('team booking cancellation refusals', () => {
       })
       const user = userEvent.setup()
       renderApp(PAGE)
-      await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+      await user.click(
+        await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+      )
       await user.click(await screen.findByRole('button', { name: copy.openCancel }))
       await user.click(screen.getByRole('button', { name: copy.submitCancel }))
       await screen.findByText(copy.started)
@@ -269,8 +279,9 @@ describe('team booking cancellation refusals', () => {
         expect(definitions[3]?.textContent).not.toContain(host.userId)
       }
       expect(
-        screen.getByRole('button', { name: 'Team discovery call', hidden: true }).closest('tr')
-          ?.textContent,
+        screen
+          .getByRole('button', { name: bookingName('Team discovery call'), hidden: true })
+          .closest('li')?.textContent,
       ).toContain(copy.confirmed)
       expect(screen.queryByText(copy.success)).toBeNull()
       expect(screen.queryByRole('button', { name: copy.openCancel })).toBeNull()
@@ -284,7 +295,9 @@ describe('team booking cancellation refusals', () => {
     const api = server({ [cancelRoute()]: () => json(403, { error: 'forbidden' }) })
     const user = userEvent.setup()
     renderApp(PAGE)
-    await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+    await user.click(
+      await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+    )
     await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
     await user.type(screen.getByLabelText(/Reason/), 'Keep this explanation')
     await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
@@ -292,7 +305,9 @@ describe('team booking cancellation refusals', () => {
       "Could not cancel the booking. You don't have permission to do that.",
     )
     expect(screen.getByRole('link', { name: 'Team bookings', hidden: true })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Team discovery call', hidden: true })).toBeDefined()
+    expect(
+      screen.getByRole('button', { name: bookingName('Team discovery call'), hidden: true }),
+    ).toBeDefined()
     expect(screen.getByRole('region', { name: 'Team booking details' })).toBeDefined()
     expect(screen.getByDisplayValue('Keep this explanation')).toBeDefined()
     expect(screen.queryByText('Team bookings access is no longer available.')).toBeNull()
@@ -371,7 +386,9 @@ describe('team booking cancellation outcome', () => {
       })
       const user = userEvent.setup()
       renderApp(PAGE)
-      await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+      await user.click(
+        await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+      )
       await user.click(await screen.findByRole('button', { name: copy.openCancel }))
       const summary = within(screen.getByRole('region', { name: copy.summary }))
       const when = summary.getByText(copy.when, { selector: 'dt' }).nextElementSibling
@@ -424,7 +441,9 @@ describe('team booking cancellation outcome', () => {
     const api = server({ [LIST]: () => json(200, { data: [current], nextCursor: null }) })
     const user = userEvent.setup()
     renderApp(PAGE)
-    await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+    await user.click(
+      await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+    )
     await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
     const summary = within(screen.getByRole('region', { name: 'Cancel this booking' }))
     const hosts = summary.getByText('Hosts', { selector: 'dt' }).nextElementSibling
@@ -477,7 +496,7 @@ describe('team booking cancellation outcome', () => {
     try {
       const user = userEvent.setup()
       renderApp(PAGE)
-      const opener = await screen.findByRole('button', { name: 'Team discovery call' })
+      const opener = await screen.findByRole('button', { name: bookingName('Team discovery call') })
       opener.focus()
       await user.keyboard('{Enter}')
       const openCancel = await screen.findByRole('button', { name: 'Cancel booking…' })
@@ -490,8 +509,10 @@ describe('team booking cancellation outcome', () => {
       expect(
         screen.getByText('Cancellation notifications are queued. Email delivery is not confirmed.'),
       ).toBeDefined()
-      const refreshed = await screen.findByRole('button', { name: 'Refreshed team meeting' })
-      expect(refreshed.closest('tr')?.textContent).toContain('Cancelled')
+      const refreshed = await screen.findByRole('button', {
+        name: bookingName('Refreshed team meeting'),
+      })
+      expect(refreshed.closest('li')?.textContent).toContain('Cancelled')
       expect(screen.queryByRole('region', { name: 'Team booking details' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Cancel booking…' })).toBeNull()
       await waitFor(() => {
@@ -526,7 +547,9 @@ describe('team booking cancellation outcome', () => {
     })
     const user = userEvent.setup()
     renderApp(PAGE)
-    await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+    await user.click(
+      await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+    )
     await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
     await user.type(screen.getByLabelText(/Reason/), 'Keep this explanation')
     await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
@@ -534,8 +557,8 @@ describe('team booking cancellation outcome', () => {
       'Could not cancel the booking.',
     )
     const row = screen
-      .getByRole('button', { name: 'Team discovery call', hidden: true })
-      .closest('tr')
+      .getByRole('button', { name: bookingName('Team discovery call'), hidden: true })
+      .closest('li')
     expect(row?.textContent).toContain('Confirmed')
     expect(row?.textContent).not.toContain('Cancelled')
     const panel = within(await screen.findByRole('region', { name: 'Team booking details' }))
@@ -557,7 +580,9 @@ describe('team booking cancellation outcome', () => {
     const api = server({ [cancelRoute()]: () => pending.response })
     const user = userEvent.setup()
     renderApp(PAGE)
-    await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+    await user.click(
+      await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+    )
     await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
     const form = screen.getByRole('button', { name: 'Cancel booking' }).closest('form')
     expect(form).not.toBeNull()
@@ -595,7 +620,9 @@ describe('team booking cancellation outcome', () => {
       })
       const user = userEvent.setup()
       renderApp(PAGE)
-      await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
+      await user.click(
+        await screen.findByRole('button', { name: bookingName('Team discovery call') }),
+      )
       await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
       await user.type(screen.getByLabelText(/Reason/), 'Stale cancellation reason')
       await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
@@ -612,10 +639,12 @@ describe('team booking cancellation outcome', () => {
       )
       await refreshedPanel.findByText('Cancelled', { selector: 'dd' })
       await user.click(screen.getByRole('button', { name: 'Close details' }))
-      const title = await screen.findByRole('button', { name: 'Team discovery call' })
-      expect(title.closest('tr')?.textContent).toContain('Cancelled')
+      const title = await screen.findByRole('button', { name: bookingName('Team discovery call') })
+      expect(title.closest('li')?.textContent).toContain('Cancelled')
       if (change === 'moved')
-        expect(await screen.findByRole('button', { name: 'Moved team meeting' })).toBeDefined()
+        expect(
+          await screen.findByRole('button', { name: bookingName('Moved team meeting') }),
+        ).toBeDefined()
       await user.click(title)
       expect(
         within(screen.getByRole('region', { name: 'Team booking details' })).getByText(
@@ -679,19 +708,28 @@ describe('cancelling a team booking loaded on a later page', () => {
       })
       const user = userEvent.setup()
       renderApp(confirmedOnly ? `${PAGE}?status=confirmed` : PAGE)
-      await screen.findByRole('button', { name: 'First page meeting' })
+      await screen.findByRole('button', { name: bookingName('First page meeting') })
       await user.click(screen.getByRole('button', { name: 'Show more bookings' }))
-      await user.click(await screen.findByRole('button', { name: 'Later page meeting' }))
+      await user.click(
+        await screen.findByRole('button', { name: bookingName('Later page meeting') }),
+      )
       await cancelFromDetail(user)
       await screen.findByText('The booking is cancelled.')
       function expectRowsAfterCancellation() {
-        expect(screen.getByRole('button', { name: 'First page meeting' })).toBeDefined()
-        expect(screen.getByRole('button', { name: 'Following page meeting' })).toBeDefined()
+        expect(
+          screen.getByRole('button', { name: bookingName('First page meeting') }),
+        ).toBeDefined()
+        expect(
+          screen.getByRole('button', { name: bookingName('Following page meeting') }),
+        ).toBeDefined()
         if (confirmedOnly) {
-          expect(screen.queryByRole('button', { name: 'Later page meeting' })).toBeNull()
+          expect(
+            screen.queryByRole('button', { name: bookingName('Later page meeting') }),
+          ).toBeNull()
         } else {
           expect(
-            screen.getByRole('button', { name: 'Later page meeting' }).closest('tr')?.textContent,
+            screen.getByRole('button', { name: bookingName('Later page meeting') }).closest('li')
+              ?.textContent,
           ).toContain('Cancelled')
         }
       }

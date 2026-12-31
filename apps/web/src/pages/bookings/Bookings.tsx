@@ -1,11 +1,9 @@
 import { type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useOutletContext, useSearchParams } from 'react-router'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
-import { isReadOnlyBooking } from '../../api/booking-policy.ts'
 import { api, unwrap } from '../../api/client.ts'
 import { errorMessage, isOrganizationContextChanged } from '../../api/errors.ts'
 import { type Booking, loadProfile } from '../../api/resources.ts'
-import { BreakableText } from '../../components/BreakableText.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { PageHeader } from '../../components/PageHeader.tsx'
@@ -21,10 +19,10 @@ import { useTeamManagementAccess } from '../../team-management.tsx'
 import { BookingDetailPage } from './BookingDetail.tsx'
 import { BookingExport } from './BookingExport.tsx'
 import { BookingPanel, useBookingPanel } from './BookingPanel.tsx'
+import { BookingRow } from './BookingRow.tsx'
 import { BookingSeriesEntry, BookingSeriesLink } from './BookingSeriesLinks.tsx'
-import { BookingTitle } from './BookingUserContent.tsx'
-import { bookingTitle, hostZone } from './booking-format.ts'
-import { type NoShowChange, NoShowRowControls, withNoShowChange } from './NoShowAttendees.tsx'
+import { bookedEvent, bookingTitle, hostZone } from './booking-format.ts'
+import { type NoShowChange, withNoShowChange } from './NoShowAttendees.tsx'
 
 type Tab = 'upcoming' | 'past' | 'cancelled'
 
@@ -325,7 +323,7 @@ function BookingList({
   const [status, setStatus] = useState<UiText>('')
   const [focusId, setFocusId] = useState<string | null>(null)
   const [conflict, setConflict] = useState<unknown>(null)
-  const list = useRef<HTMLTableSectionElement>(null)
+  const list = useRef<HTMLUListElement>(null)
   const format = zoned(timeZone, displayLocale, clock)
 
   useEffect(() => {
@@ -480,116 +478,75 @@ function BookingList({
           />
         )
       ) : (
-        <div className="table-container">
-          <table className="table table-bookings">
-            <thead>
-              <tr>
-                <th scope="col" className="fit">
-                  {t('When')}
-                </th>
-                <th scope="col">{t('Event')}</th>
-                <th scope="col">{t('Invitee')}</th>
-                <th scope="col" className="fit nowrap">
-                  {t('Status')}
-                </th>
-              </tr>
-            </thead>
-            <tbody ref={list}>
-              {shown.bookings.map((b) => {
-                const invitee = b.attendees.find((a) => a.isBooker) ?? b.attendees[0]
-                const guests = b.attendees.length - 1
-                return (
-                  <tr key={b.id}>
-                    <td data-label={t('When')} className="fit booking-when">
-                      <div className="table-value">
-                        <time dateTime={b.start}>
-                          <span className="nowrap">{format.date(b.start)}</span>{' '}
-                          <span className="nowrap">{format.timeRange(b.start, b.end)}</span>
-                        </time>
-                      </div>
-                    </td>
-                    <th scope="row" data-label={t('Event')} className="user-content">
-                      <Link
-                        to={bookingPath(b.id)}
-                        data-booking={b.id}
-                        onClick={(event) => {
-                          if (
-                            !panel ||
-                            event.button !== 0 ||
-                            event.metaKey ||
-                            event.ctrlKey ||
-                            event.shiftKey ||
-                            event.altKey
-                          )
-                            return
-                          event.preventDefault()
-                          panel.open(b.id, event.currentTarget)
-                        }}
-                      >
-                        <BookingTitle booking={b} />
-                      </Link>
-                      {b.series && (
-                        <div>
-                          <BookingSeriesLink series={b.series} />
-                        </div>
-                      )}
-                    </th>
-                    <td data-label={t('Invitee')} className="user-content">
-                      <div className="table-value">
-                        {invitee ? (
-                          <>
-                            <bdi>{invitee.name}</bdi>
-                            <br />
-                            <bdi dir="ltr" className="muted">
-                              <BreakableText>{invitee.email}</BreakableText>
-                            </bdi>
-                            {guests > 0 && (
-                              <span className="muted">
-                                {' '}
-                                + {guests} {guests === 1 ? t('guest') : t('guests')}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="muted">{t('Unknown')}</span>
-                        )}
-                      </div>
-                    </td>
-                    <td data-label={t('Status')} className="fit">
-                      <div className="table-value">
-                        {isReadOnlyBooking(b) && <span className="badge">{t('Imported')}</span>}
-                        {b.status === 'cancelled' && b.rescheduledToId ? (
-                          <>
-                            <span className="badge">{t('Rescheduled')}</span>
-                            <br />
-                            <Link to={bookingPath(b.rescheduledToId)}>
-                              {t('View rescheduled booking')}
-                            </Link>
-                          </>
-                        ) : b.status === 'cancelled' ? (
-                          <span className="badge badge-danger">{t('Cancelled')}</span>
-                        ) : (
-                          <span className="badge badge-success">{t('Confirmed')}</span>
-                        )}
-                        <NoShowRowControls
-                          booking={b}
-                          expectedOrganizationId={expectedOrganizationId}
-                          disabled={conflict !== null}
-                          onChanged={(change) => applyNoShow(b.id, change)}
-                          onError={(error) => {
-                            if (!isOrganizationContextChanged(error)) return false
-                            setConflict(error)
-                            return true
-                          }}
-                        />
-                      </div>
-                    </td>
-                  </tr>
+        <ul
+          className="row-list"
+          // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+          role="list"
+          aria-labelledby="list-heading"
+          ref={list}
+        >
+          {shown.bookings.map((b) => (
+            <BookingRow
+              key={b.id}
+              booking={b}
+              event={<bdi>{bookedEvent(b)}</bdi>}
+              status={
+                b.status !== 'cancelled'
+                  ? 'Confirmed'
+                  : b.rescheduledToId
+                    ? 'Rescheduled'
+                    : 'Cancelled'
+              }
+              format={format}
+              tags={(nameId) =>
+                b.series && (
+                  <BookingSeriesLink series={b.series} className="badge" nameId={nameId} />
                 )
-              })}
-            </tbody>
-          </table>
-        </div>
+              }
+              note={(nameId) =>
+                b.status === 'cancelled' &&
+                b.rescheduledToId && (
+                  <p className="row-note">
+                    <Link
+                      id={`${nameId}-next`}
+                      aria-labelledby={`${nameId}-next ${nameId}`}
+                      to={bookingPath(b.rescheduledToId)}
+                    >
+                      {t('View rescheduled booking')}
+                    </Link>
+                  </p>
+                )
+              }
+              renderName={(name) => (
+                <Link
+                  {...name}
+                  to={bookingPath(b.id)}
+                  onClick={(event) => {
+                    if (
+                      !panel ||
+                      event.button !== 0 ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey
+                    )
+                      return
+                    event.preventDefault()
+                    panel.open(b.id, event.currentTarget)
+                  }}
+                />
+              )}
+              expectedOrganizationId={expectedOrganizationId}
+              disabled={conflict !== null}
+              onChanged={(change) => applyNoShow(b.id, change)}
+              onError={(error) => {
+                if (!isOrganizationContextChanged(error)) return false
+                setConflict(error)
+                return true
+              }}
+            />
+          ))}
+        </ul>
       )}
       <p className="visually-hidden" role="status">
         {ui(status)}

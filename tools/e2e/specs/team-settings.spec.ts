@@ -113,13 +113,15 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
       if (existing) {
         const detailPath = `/api/v1/team/bookings/${existing.id}`
         await page.goto(`${app.url}/app/team/bookings?tab=all`)
-        const row = page.getByRole('row').filter({ hasText: 'Fixture Invitee' })
+        const row = page.getByRole('listitem').filter({ hasText: 'Fixture Invitee' })
         await expect(row.locator('time')).toHaveAttribute('datetime', existing.start)
         await expect(row.getByText('Confirmed', { exact: true })).toBeVisible()
         const loaded = page.waitForResponse(
           (response) => new URL(response.url()).pathname === detailPath,
         )
-        await row.getByRole('button', { name: 'Team fixture call', exact: true }).click()
+        await row
+          .getByRole('button', { name: 'Fixture Invitee Team fixture call', exact: true })
+          .click()
         expect((await loaded).status()).toBe(200)
         const history = page.getByRole('region', { name: 'Team booking details' })
         await expect(

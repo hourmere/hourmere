@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chooseLanguage } from '../../i18n/store.ts'
+import { bookingName } from '../../test/booking-rows.ts'
 import { fakeApi, json, profile, renderApp, signedIn } from '../../test/fake-api.tsx'
 import { BOOKING_ID, booking } from '../../test/fixtures.ts'
 import { managed, TOKEN } from '../../test/public-fixtures.ts'
@@ -101,8 +102,8 @@ describe('imported booking administration', () => {
         }),
     })
     renderApp('/app/bookings')
-    const title = await screen.findByRole('rowheader', { name: 'Intro call' })
-    expect(within(title.closest('tr') as HTMLTableRowElement).getByText('Imported')).toBeDefined()
+    const title = await screen.findByRole('link', { name: bookingName('Intro call') })
+    expect(within(title.closest('li') as HTMLElement).getByText('Imported')).toBeDefined()
   })
 
   it('renders unknown sources neutrally without inventing a management capability', async () => {

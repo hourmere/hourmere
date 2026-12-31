@@ -15,11 +15,8 @@ import { chooseLanguage } from '../../i18n/store.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { fakeApi, json, ME, profile, renderApp, signedInAs } from '../../test/fake-api.tsx'
 import { BOOKING_ID, booking as hostBooking } from '../../test/fixtures.ts'
-import {
-  NoShowAttendees,
-  type NoShowRowControls,
-  type useNoShowToggle,
-} from './NoShowAttendees.tsx'
+import { NoShowRow } from '../../test/no-show-row.tsx'
+import { NoShowAttendees, type useNoShowRow, type useNoShowToggle } from './NoShowAttendees.tsx'
 
 const attendee = {
   id: 'attendee',
@@ -222,7 +219,7 @@ function copy(text: string) {
   )
   return module.exports as {
     NoShowAttendees: typeof NoShowAttendees
-    NoShowRowControls: typeof NoShowRowControls
+    useNoShowRow: typeof useNoShowRow
     useNoShowToggle: typeof useNoShowToggle
   }
 }
@@ -297,9 +294,10 @@ describe('row no-show source-copy mutation controls', () => {
     ],
   ] as const)('detects removal of the row %s guard', (_, before, props) => {
     function assertion(text: string) {
-      const Row = copy(text).NoShowRowControls
+      const { useNoShowRow } = copy(text)
       const view = render(
-        <Row
+        <NoShowRow
+          useRow={useNoShowRow}
           booking={{ ...booking, ...props }}
           expectedOrganizationId="team"
           onChanged={() => {}}

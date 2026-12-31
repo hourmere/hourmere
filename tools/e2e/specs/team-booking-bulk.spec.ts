@@ -11,8 +11,8 @@ const statusPath = (id: string) => `${bulkApi}/${id}`
 
 function row(page: Page, event: string) {
   return page
-    .getByRole('row')
-    .filter({ has: page.getByRole('button', { name: event, exact: true }) })
+    .getByRole('listitem')
+    .filter({ has: page.locator('.booking-event').getByText(event, { exact: true }) })
 }
 
 async function expectViewportFit(page: Page) {
@@ -401,7 +401,7 @@ test('keeps bulk cancellation off by default and still offers single cancellatio
   })
   expect(ordinary.status()).toBe(200)
   expect((await ordinary.json()).bulkPageToken === undefined).toBe(true)
-  await row(page, booking.title).getByRole('button', { name: booking.title, exact: true }).click()
+  await row(page, booking.title).locator('[data-booking]').click()
   const detail = page.locator('.team-booking-detail')
   await detail.getByRole('button', { name: 'Cancel booking…', exact: true }).click()
   await detail.getByRole('button', { name: 'Cancel booking', exact: true }).click()

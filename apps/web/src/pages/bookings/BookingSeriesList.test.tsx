@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import type { Schemas } from '../../api/client.ts'
 import { chooseLanguage } from '../../i18n/store.ts'
+import { bookingName } from '../../test/booking-rows.ts'
 import { fakeApi, json, profile, renderApp, signedIn } from '../../test/fake-api.tsx'
 import { booking } from '../../test/fixtures.ts'
 
@@ -37,8 +38,10 @@ it('links the hosted series and labels only series members using their immutable
   renderApp('/app/bookings')
 
   const entry = await screen.findByRole('link', { name: 'Booking series' })
-  const row = await screen.findByRole('row', { name: /Moved occurrence/ })
-  const occurrence = within(row).getByRole('link', { name: 'Occurrence 2 of 3' })
+  const row = (await screen.findByRole('link', { name: bookingName('Moved occurrence') })).closest(
+    'li',
+  ) as HTMLElement
+  const occurrence = within(row).getByRole('link', { name: /^Occurrence 2 of 3 / })
   expect(occurrence.getAttribute('href')).toBe(`/app/booking-series/${series.seriesId}`)
   expect(screen.getAllByRole('link', { name: /Occurrence \d of \d/ })).toHaveLength(1)
   expect(to('GET /api/v1/booking-series')).toMatchObject([

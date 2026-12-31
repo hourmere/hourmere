@@ -51,8 +51,6 @@ describe('responsive table CSS contract', () => {
     expect(rule(styles, '.table .confirm')).toContain('white-space: normal;')
     // User-content columns share the remaining width in fixed proportions.
     for (const [selector, width] of [
-      ['.table-bookings thead th:nth-child(2)', '45%'],
-      ['.table-bookings thead th:nth-child(3)', '26%'],
       ['.table-api-keys thead th:nth-child(1)', '24%'],
       ['.table-api-keys thead th:nth-child(3)', '16%'],
     ]) {
@@ -73,10 +71,7 @@ describe('responsive table CSS contract', () => {
 
   it.each([
     ['not (min-width: 400px)', '.table'],
-    [
-      '(min-width: 400px) and (not (min-width: 880px))',
-      ':is(.table-bookings, .table-api-keys, .table-audit-log)',
-    ],
+    ['(min-width: 400px) and (not (min-width: 880px))', ':is(.table-api-keys, .table-audit-log)'],
   ])('uses aligned title-first cards when %s', (condition, selector) => {
     const card = container(condition)
     expect(rule(card, `${selector} tbody tr`)).toContain('display: flex;')
@@ -111,19 +106,16 @@ describe('responsive table CSS contract', () => {
     expect(caption).toContain('margin-bottom: var(--space-2);')
   })
 
-  it('stacks every narrow booking field and separates complete date/time pieces', () => {
-    const narrow = container('not (min-width: 440px)')
-    expect(rule(narrow, '.table-bookings :is(th, td)')).toContain('padding-inline: var(--space-2);')
-    const field = rule(narrow, '.table-bookings td[data-label]')
-    expect(field).toContain('grid-template-columns: minmax(0, 1fr);')
-    expect(field).toContain('gap: 0;')
-    expect(rule(narrow, '.table-bookings .booking-when time')).toContain(
-      'font-size: var(--text-sm);',
-    )
-    expect(rule(narrow, '.table-bookings .booking-when time .nowrap')).toContain('display: block;')
-    expect(rule(styles, '.nowrap')).toContain('white-space: nowrap;')
-    // The overrides end before wider cards and tables, leaving table geometry intact.
-    expect(styles.split(narrow).join('')).not.toMatch(/\.booking-when[^{}]*\{/)
+  it('moves whole details of a row to a further line and never splits a date or a time', () => {
+    const line = rule(styles, '.row-meta-wrap')
+    expect(line).toContain('flex-wrap: wrap;')
+    // The separator that would start a line is cut off with the same width it is drawn in.
+    expect(line).toContain('margin-inline-start: -1rem;')
+    expect(line).toContain('clip-path: inset(0 0 0 1rem);')
+    expect(rule(styles, '.row-meta > * + *::before')).toContain('width: 1rem;')
+    expect(rule(styles, '.row-meta-wrap > :first-child')).toContain('padding-inline-start: 1rem;')
+    expect(rule(styles, '.booking-row .row-meta > time')).toContain('flex: none;')
+    expect(rule(styles, '.date-time > span')).toContain('white-space: nowrap;')
   })
 
   it('keeps analytics in table mode from 400px while dense tables still use cards', () => {
@@ -132,7 +124,7 @@ describe('responsive table CSS contract', () => {
     const analytics = document.createElement('table')
     analytics.className = 'table table-analytics'
     const dense = document.createElement('table')
-    dense.className = 'table table-bookings'
+    dense.className = 'table table-audit-log'
     // Test the selectors that actually switch tables to block layout in each range.
     const blockSelectors = (source: string) =>
       [...source.matchAll(/([^{}]+)\{\s*display: block;/g)].map((match) => match[1]?.trim() ?? '')

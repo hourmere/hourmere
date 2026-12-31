@@ -18,12 +18,12 @@ for (const locale of ['en-US', 'zh-CN'] as const)
       await openAuditPage(page, app, 'booking-confirmation', { locale })
       await openAuditPage(page, app, 'bookings', { locale })
       const starts = await page
-        .locator('.table-bookings tbody time')
+        .locator('.booking-row time')
         .evaluateAll((times) => times.map((time) => time.getAttribute('datetime')))
       expect(starts).toEqual([AUDIT_NOW, AUDIT_BOOKING_START, AUDIT_OVERNIGHT_BOOKING_START])
       await expect(page.locator('.zone-note')).toContainText('America/New York')
       const overnight = page.locator(
-        `.table-bookings tbody time[datetime="${AUDIT_OVERNIGHT_BOOKING_START}"]`,
+        `.booking-row time[datetime="${AUDIT_OVERNIGHT_BOOKING_START}"]`,
       )
       await expect(overnight).toHaveText(
         locale === 'zh-CN'
@@ -32,7 +32,7 @@ for (const locale of ['en-US', 'zh-CN'] as const)
       )
 
       const geometry = () =>
-        page.locator('.table-bookings tbody .table-value').evaluateAll((values) => ({
+        page.locator('.booking-row .row-body').evaluateAll((values) => ({
           fonts: document.fonts.status,
           values: values.map((value) => {
             const rect = value.getBoundingClientRect()

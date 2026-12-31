@@ -42,7 +42,7 @@ test('hosts follow the current booking and meeting through a move, retry and ser
   expect(await admission.json()).toMatchObject({ recurringBookingsEnabled: false })
   await page.goto(app.url + bookings)
   const series = page.getByRole('link', { name: 'Booking series', exact: true })
-  await expect(page.getByRole('link', { name: 'Occurrence 4 of 4', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: /^Occurrence 4 of 4 / })).toHaveAttribute(
     'href',
     `${seriesList}/${seriesId}`,
   )
@@ -161,7 +161,7 @@ test('Chinese host labels, unknown retry readiness and organization isolation', 
     route.fulfill({ status: 403, json: { error: 'forbidden', message: 'Forbidden' } }),
   )
   await page.goto(app.url + bookings)
-  await expect(page.getByRole('link', { name: '第 3 场，共 4 场', exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: /^第 3 场，共 4 场 / })).toBeVisible()
   await page.getByRole('link', { name: '系列预约', exact: true }).click()
   const eligibility = responseFor(page, `${bookingApi}/${failed.bookingId}`)
   await page.getByRole('link', { name: /^创建于 .+ 的系列$/ }).click()

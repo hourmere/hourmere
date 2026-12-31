@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Booking } from '../../api/resources.ts'
 import { AppShell, BookingsPage, RequireSession, SessionLayout } from '../../lazy-pages.tsx'
+import { bookingName } from '../../test/booking-rows.ts'
 import {
   fakeApi,
   json,
@@ -15,8 +16,9 @@ import {
   signedIn,
 } from '../../test/fake-api.tsx'
 import { booking } from '../../test/fixtures.ts'
+import { NoShowRow } from '../../test/no-show-row.tsx'
 import { resolveLazy } from '../../test/resolve-lazy.ts'
-import { NoShowRowControls } from './NoShowAttendees.tsx'
+import { useNoShowRow } from './NoShowAttendees.tsx'
 
 beforeAll(() => resolveLazy(SessionLayout, RequireSession, AppShell, BookingsPage))
 
@@ -69,8 +71,8 @@ function list(bookings: Booking[], routes: Routes = {}) {
   return api
 }
 async function row(title: string) {
-  const header = await screen.findByRole('rowheader', { name: title })
-  const tr = header.closest('tr')
+  const header = await screen.findByRole('link', { name: bookingName(title) })
+  const tr = header.closest('li')
   if (!tr) throw new Error(`Missing row ${title}`)
   return within(tr)
 }
@@ -127,7 +129,6 @@ describe('no-show controls in the host bookings list', () => {
       expect((await row(title)).queryByRole('list', { name: 'No-shows' })).toBeNull()
     }
     const marked = await row('Marked cancelled call')
-    expect(marked.getByRole('list', { name: 'No-shows' })).toBeTruthy()
     expect(marked.getByText('No-show')).toBeTruthy()
   })
 
@@ -227,7 +228,8 @@ describe('no-show controls in the host bookings list', () => {
         }).observe(container, { childList: true, subtree: true })
       })
       root.render(
-        <NoShowRowControls
+        <NoShowRow
+          useRow={useNoShowRow}
           booking={one}
           expectedOrganizationId={ME.organization.id}
           onChanged={() => {}}

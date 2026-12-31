@@ -11,6 +11,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../App.tsx'
 import type { Booking } from '../../api/resources.ts'
 import { AppShell, BookingsPage, RequireSession, SessionLayout } from '../../lazy-pages.tsx'
+import { bookingName } from '../../test/booking-rows.ts'
 import { fakeApi, json, later, profile, type Routes, signedIn } from '../../test/fake-api.tsx'
 import { booking, EVENT_TYPE_ID, eventType, schedule } from '../../test/fixtures.ts'
 import { slotsAnswer } from '../../test/public-fixtures.ts'
@@ -92,7 +93,9 @@ describe('booking list detail navigation', () => {
           }),
       })
       open()
-      await userEvent.setup().click(await screen.findByRole('link', { name: 'First appointment' }))
+      await userEvent
+        .setup()
+        .click(await screen.findByRole('link', { name: bookingName('First appointment') }))
       await screen.findByRole('heading', { name: 'First appointment' })
       const panel = within(screen.getByRole('dialog', { name: /First appointment/ }))
       for (const name of ['Cancel booking…', 'Reschedule', 'Request reschedule']) {
@@ -126,19 +129,19 @@ describe('booking list detail navigation', () => {
     open(`/app/bookings${query}`)
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Show more bookings' }))
-    const trigger = await screen.findByRole('link', { name: 'Third appointment' })
-    const table = trigger.closest('table') as HTMLTableElement
-    const scroller = table.parentElement as HTMLElement
+    const trigger = await screen.findByRole('link', { name: bookingName('Third appointment') })
+    const list = trigger.closest('ul') as HTMLElement
+    const scroller = list.parentElement as HTMLElement
     scroller.scrollTop = 173
     const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search bookings' })
     const searchValue = search.value
     await user.click(trigger)
     await screen.findByRole('heading', { name: 'Third appointment' })
     expect(address()).toContain(`/app/bookings/${third.id}`)
-    expect(table.isConnected).toBe(true)
+    expect(list.isConnected).toBe(true)
     await user.click(close())
     await waitFor(() => expect(address()).toBe(`/app/bookings${query}`))
-    expect(screen.getByRole('link', { name: 'Third appointment' })).toBe(trigger)
+    expect(screen.getByRole('link', { name: bookingName('Third appointment') })).toBe(trigger)
     expect(screen.getByRole('searchbox', { name: 'Search bookings' })).toBe(search)
     expect(search.value).toBe(searchValue)
     expect(scroller.scrollTop).toBe(173)
@@ -158,7 +161,7 @@ describe('booking list detail navigation', () => {
     })
     open('/app/bookings?tab=past&q=Grace')
     const user = userEvent.setup()
-    const trigger = await screen.findByRole('link', { name: 'First appointment' })
+    const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
     await user.click(trigger)
     await screen.findByRole('heading', { name: 'First appointment' })
     expect(previous().getAttribute('aria-disabled')).toBe('true')
@@ -188,7 +191,7 @@ describe('booking list detail navigation', () => {
     server()
     open()
     const user = userEvent.setup()
-    const trigger = await screen.findByRole('link', { name: 'First appointment' })
+    const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
     await user.click(trigger)
     await screen.findByRole('heading', { name: 'First appointment' })
     const panel = screen.getByRole('dialog', { name: /First appointment/ })
@@ -212,7 +215,7 @@ describe('booking list detail navigation', () => {
     server()
     open()
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('link', { name: 'First appointment' }))
+    await user.click(await screen.findByRole('link', { name: bookingName('First appointment') }))
     await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
     const panel = screen.getByRole('dialog', { name: /First appointment/ })
     const last = within(panel).getByRole('link', { name: 'grace@example.com' })
@@ -248,7 +251,7 @@ describe('booking list detail navigation', () => {
     viewport(390)
     server()
     open('/app/bookings?tab=past&q=Grace')
-    const trigger = await screen.findByRole('link', { name: 'First appointment' })
+    const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
     document.documentElement.scrollTop = 240
     await userEvent.click(trigger)
     await screen.findByRole('heading', { name: 'First appointment' })
@@ -260,7 +263,9 @@ describe('booking list detail navigation', () => {
     expect(document.documentElement.scrollTop).toBe(0)
     await act(async () => navigate(-1))
     await waitFor(() => expect(address()).toBe('/app/bookings?tab=past&q=Grace'))
-    expect(await screen.findByRole('link', { name: 'First appointment' })).toBe(trigger)
+    expect(await screen.findByRole('link', { name: bookingName('First appointment') })).toBe(
+      trigger,
+    )
     expect(trigger.closest('[data-booking-panel-covered]')).toBeNull()
     expect(document.documentElement.scrollTop).toBe(240)
     document.documentElement.scrollTop = 0
@@ -280,8 +285,8 @@ describe('booking list detail navigation', () => {
     })
     open()
     const user = userEvent.setup()
-    const trigger = await screen.findByRole('link', { name: 'First appointment' })
-    const row = trigger.closest('tr') as HTMLTableRowElement
+    const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
+    const row = trigger.closest('li') as HTMLElement
     await user.click(trigger)
     await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
     await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
@@ -303,7 +308,7 @@ describe('booking list detail navigation', () => {
       })
       open()
       const user = userEvent.setup()
-      const trigger = await screen.findByRole('link', { name: 'First appointment' })
+      const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
       await user.click(trigger)
       await screen.findByRole('heading', { name: 'First appointment' })
       await user.click(next())
@@ -325,7 +330,7 @@ describe('booking list detail navigation', () => {
     server()
     open()
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('link', { name: 'First appointment' }))
+    await user.click(await screen.findByRole('link', { name: bookingName('First appointment') }))
     await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
     const reason = screen.getByRole('textbox', { name: /Reason/ })
     fireEvent.keyDown(reason, { key: 'ArrowRight' })
@@ -355,8 +360,8 @@ it('keeps host no-show changes synchronized with the mounted list row', async ()
   )
   open('/app/bookings?tab=past')
   const user = userEvent.setup()
-  const trigger = await screen.findByRole('link', { name: 'First appointment' })
-  const row = within(trigger.closest('tr') as HTMLElement)
+  const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
+  const row = within(trigger.closest('li') as HTMLElement)
   await user.click(trigger)
   const panel = await screen.findByRole('dialog', { name: /First appointment/ })
   await user.click(
@@ -389,8 +394,8 @@ it('reschedules inside the panel and updates the predecessor row while opening i
   )
   open()
   const user = userEvent.setup()
-  const trigger = await screen.findByRole('link', { name: 'First appointment' })
-  const row = within(trigger.closest('tr') as HTMLElement)
+  const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
+  const row = within(trigger.closest('li') as HTMLElement)
   await user.click(trigger)
   await user.click(await screen.findByRole('button', { name: 'Reschedule' }))
   await user.click(await screen.findByRole('button', { name: 'Tuesday, November 3, available' }))
@@ -411,11 +416,11 @@ it('opens another row after closing the panel and retains the original list stat
   const api = server()
   open('/app/bookings?tab=past&q=Grace')
   const user = userEvent.setup()
-  const firstTrigger = await screen.findByRole('link', { name: 'First appointment' })
+  const firstTrigger = await screen.findByRole('link', { name: bookingName('First appointment') })
   await user.click(firstTrigger)
   await screen.findByRole('heading', { name: 'First appointment' })
   await user.click(close())
-  const secondTrigger = screen.getByRole('link', { name: 'Second appointment' })
+  const secondTrigger = screen.getByRole('link', { name: bookingName('Second appointment') })
   await user.click(secondTrigger)
   await screen.findByRole('heading', { name: 'Second appointment' })
   await act(async () => navigate(-1))
@@ -434,7 +439,7 @@ it('does not reopen a closed detail when a neighbouring page finishes loading', 
   })
   open()
   const user = userEvent.setup()
-  const trigger = await screen.findByRole('link', { name: 'First appointment' })
+  const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
   await user.click(trigger)
   await screen.findByRole('heading', { name: 'First appointment' })
   await user.click(next())
@@ -455,7 +460,7 @@ it('still steps when the open detail refreshes its own history state while the n
   })
   open()
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('link', { name: 'First appointment' }))
+  await user.click(await screen.findByRole('link', { name: bookingName('First appointment') }))
   await screen.findByRole('heading', { name: 'First appointment' })
   await user.click(next())
   // Like the detail remembering its space: the same entry is replaced with extended state.
@@ -470,7 +475,7 @@ it('uses the detail breadcrumb to restore the exact filtered list', async () => 
   server()
   open('/app/bookings?tab=cancelled&q=Grace')
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('link', { name: 'First appointment' }))
+  await user.click(await screen.findByRole('link', { name: bookingName('First appointment') }))
   const panel = await screen.findByRole('dialog', { name: /First appointment/ })
   await user.click(await within(panel).findByRole('button', { name: 'Bookings' }))
   expect(address()).toBe('/app/bookings?tab=cancelled&q=Grace')
@@ -486,7 +491,7 @@ it.each(['Close', 'Back'])(
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<RouterProvider router={router} />)
     const user = userEvent.setup()
-    const trigger = await screen.findByRole('link', { name: 'First appointment' })
+    const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
     await user.click(trigger)
     await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
     await user.type(screen.getByRole('textbox', { name: /Reason/ }), 'Keep my draft')
@@ -523,8 +528,8 @@ it.each(['close', 'next'])(
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     open()
     const user = userEvent.setup()
-    const trigger = await screen.findByRole('link', { name: 'First appointment' })
-    const row = within(trigger.closest('tr') as HTMLElement)
+    const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
+    const row = within(trigger.closest('li') as HTMLElement)
     await user.click(trigger)
     await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
     await user.type(screen.getByRole('textbox', { name: /Reason/ }), 'Cancel this meeting')
@@ -561,8 +566,8 @@ it('applies a late successful reschedule to the list after close without opening
   )
   open()
   const user = userEvent.setup()
-  const trigger = await screen.findByRole('link', { name: 'First appointment' })
-  const row = within(trigger.closest('tr') as HTMLElement)
+  const trigger = await screen.findByRole('link', { name: bookingName('First appointment') })
+  const row = within(trigger.closest('li') as HTMLElement)
   await user.click(trigger)
   await user.click(await screen.findByRole('button', { name: 'Reschedule' }))
   await user.click(await screen.findByRole('button', { name: 'Tuesday, November 3, available' }))

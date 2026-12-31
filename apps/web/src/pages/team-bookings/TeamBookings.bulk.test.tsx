@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '../../api/client.ts'
 import { AppShell, RequireSession, SessionLayout, TeamBookingsPage } from '../../lazy-pages.tsx'
+import { bookingName } from '../../test/booking-rows.ts'
 import {
   fakeApi,
   json,
@@ -115,7 +116,7 @@ describe('team bulk cancellation', () => {
   it('does not offer selection without a page proof', async () => {
     const api = fixture({ [LIST]: () => json(200, { data: [booking(1)], nextCursor: null }) })
     renderApp(PAGE)
-    await screen.findByRole('button', { name: 'Research meeting 1' })
+    await screen.findByRole('button', { name: bookingName('Research meeting 1') })
     expect(screen.queryByRole('button', { name: 'Select bookings to cancel' })).toBeNull()
     const list = api.to(LIST)[0]
     expect(list?.path).toContain('bulkSelection=true')
@@ -143,7 +144,9 @@ describe('team bulk cancellation', () => {
     expect((button('Loading…') as HTMLButtonElement).disabled).toBe(true)
     await user.click(button('Show more bookings'))
     await screen.findByRole('checkbox', { name: /Select booking: Research meeting 27,/ })
-    expect(within(screen.getByRole('table')).getAllByRole('checkbox')).toEqual([checkbox(27)])
+    expect(
+      within(screen.getByRole('list', { name: 'Team bookings' })).getAllByRole('checkbox'),
+    ).toEqual([checkbox(27)])
     expect(screen.getByText('0 selected on this page (maximum 25).')).toBeDefined()
     await pending.answer(preview({ bookingId: booking(1).id, code: 'eligible' }))
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -193,7 +196,7 @@ describe('team bulk cancellation', () => {
     const user = await enterSelection()
     await user.click(checkbox(1))
     await user.click(button('Review cancellation'))
-    await user.click(button('Research meeting 1'))
+    await user.click(screen.getByRole('button', { name: bookingName('Research meeting 1') }))
     await screen.findByRole('region', { name: 'Team booking details' })
     await pending.answer(preview({ bookingId: booking(1).id, code: 'eligible' }))
     await user.click(button('Close details'))

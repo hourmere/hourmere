@@ -11,6 +11,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../App.tsx'
 import type { Schemas } from '../../api/client.ts'
 import { AppShell, RequireSession, SessionLayout, TeamBookingsPage } from '../../lazy-pages.tsx'
+import { bookingName } from '../../test/booking-rows.ts'
 import { fakeApi, json, later, ME, profile, type Routes, signedInAs } from '../../test/fake-api.tsx'
 import { resolveLazy } from '../../test/resolve-lazy.ts'
 import { teamBookingPanelApi } from '../../test/team-booking-panel-api.ts'
@@ -101,7 +102,9 @@ describe('team booking panel', () => {
     }
     server({ [listRoute]: () => json(200, { data: [paid], nextCursor: null }) })
     open('/app/team/bookings')
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'First team meeting' }))
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: bookingName('First team meeting') }))
     await screen.findByRole('region', { name: 'Team booking details' })
     expect(detail().queryByRole('button', { name: 'Cancel booking…' })).toBeNull()
     expect(
@@ -121,11 +124,11 @@ describe('team booking panel', () => {
     })
     open()
     const user = userEvent.setup()
-    const trigger = await screen.findByRole('button', { name: 'First team meeting' })
-    const table = trigger.closest('table') as HTMLTableElement
+    const trigger = await screen.findByRole('button', { name: bookingName('First team meeting') })
+    const list = trigger.closest('ul') as HTMLElement
     await user.click(trigger)
     expect(await screen.findByRole('dialog', { name: /First team meeting/ })).toBeTruthy()
-    expect(table.isConnected).toBe(true)
+    expect(list.isConnected).toBe(true)
     expect(
       screen
         .getByRole<HTMLButtonElement>('button', { name: 'Previous booking' })
@@ -152,9 +155,9 @@ describe('team booking panel', () => {
     expect(screen.getByTestId('team-panel-location').textContent).toBe(
       '/app/team/bookings?tab=past',
     )
-    expect(screen.getByRole('button', { name: 'First team meeting' })).toBe(trigger)
+    expect(screen.getByRole('button', { name: bookingName('First team meeting') })).toBe(trigger)
     expect(document.activeElement).toBe(trigger)
-    expect(screen.getByRole('button', { name: 'Second team meeting' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: bookingName('Second team meeting') })).toBeTruthy()
   })
 
   it('keeps the no-show mark synchronized between panel and mounted row', async () => {
@@ -169,8 +172,8 @@ describe('team booking panel', () => {
     })
     open()
     const user = userEvent.setup()
-    const trigger = await screen.findByRole('button', { name: 'First team meeting' })
-    const row = within(trigger.closest('tr') as HTMLElement)
+    const trigger = await screen.findByRole('button', { name: bookingName('First team meeting') })
+    const row = within(trigger.closest('li') as HTMLElement)
     await user.click(trigger)
     const panel = within(await screen.findByRole('region', { name: 'Team booking details' }))
     await user.click(panel.getByRole('button', { name: 'Mark Grace as a no-show' }))
@@ -191,7 +194,7 @@ it.each([403, 404])(
     })
     open()
     const user = userEvent.setup()
-    const trigger = await screen.findByRole('button', { name: 'First team meeting' })
+    const trigger = await screen.findByRole('button', { name: bookingName('First team meeting') })
     await user.click(trigger)
     await screen.findByRole('region', { name: 'Team booking details' })
     await user.click(screen.getByRole('button', { name: 'Next booking' }))
@@ -220,7 +223,7 @@ it('finishes team cancellation with a reason without prompting to discard an alr
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
   render(<RouterProvider router={router} />)
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'First team meeting' }))
+  await user.click(await screen.findByRole('button', { name: bookingName('First team meeting') }))
   await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
   await user.type(screen.getByRole('textbox', { name: /Reason/ }), 'Meeting no longer needed')
   await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
@@ -248,7 +251,7 @@ it('keeps a later team detail open when an earlier cancellation finishes', async
   vi.spyOn(window, 'confirm').mockReturnValue(true)
   open('/app/team/bookings?tab=all')
   const user = userEvent.setup()
-  const trigger = await screen.findByRole('button', { name: 'First team meeting' })
+  const trigger = await screen.findByRole('button', { name: bookingName('First team meeting') })
   await user.click(trigger)
   await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
   await user.click(screen.getByRole('button', { name: 'Cancel booking' }))
@@ -257,7 +260,7 @@ it('keeps a later team detail open when an earlier cancellation finishes', async
   cancelled = true
   await pending.answer(json(200, { cancelled: true }))
   await waitFor(() => {
-    expect(within(trigger.closest('tr') as HTMLElement).getByText('Cancelled')).toBeTruthy()
+    expect(within(trigger.closest('li') as HTMLElement).getByText('Cancelled')).toBeTruthy()
   })
   expect(detail().getByText('Second team meeting')).toBeTruthy()
   expect(screen.getByTestId('team-panel-location').textContent).toBe(`/app/bookings/${second.id}`)
