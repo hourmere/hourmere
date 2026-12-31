@@ -6,6 +6,7 @@ import { loadProfile } from '../api/resources.ts'
 import { describedBy, ErrorSummary, Field, type FieldErrors } from '../components/forms.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { TeamPageContext } from '../components/TeamPageContext.tsx'
 import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
 import { EntitlementHint, useEntitlementDenied } from '../EntitlementHint.tsx'
 import { isKnownTimeZone } from '../format.ts'
@@ -72,6 +73,7 @@ function AnalyticsContent() {
     <div className="analytics-page" lang={locale}>
       <PageHeader
         title={t('Booking activity')}
+        context={<TeamPageContext />}
         lede={t('Counted by the day each action happened, not by the meeting date.')}
       />
       {profile.status === 'loading' && <PageSkeleton label="Loading reporting preferences…" />}

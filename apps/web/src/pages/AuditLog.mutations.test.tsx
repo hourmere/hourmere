@@ -59,6 +59,8 @@ function copy(code: string) {
     parseWhole,
     PageHeader,
     PageSkeleton,
+    // Needs the admin frame, which the copy is rendered without.
+    TeamPageContext: () => null,
     isKnownTimeZone,
     zoned,
     useLoad,

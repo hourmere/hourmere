@@ -157,7 +157,8 @@ for (const locale of LOCALES) {
     await app.auditSignIn(true, locale, 'team')
     await mockMemberRows(page, app)
     const role = locale === 'en' ? 'Owner' : '所有者'
-    for (const path of ['team/bookings', 'team/members', 'team/settings']) {
+    const paths = ['team/bookings', 'team/members', 'team/settings', 'analytics', 'audit-log']
+    for (const path of paths) {
       await openInLocale(page, app, `/app/${path}`, locale)
       const line = page.locator('.page-context')
       await expect(line).toContainText(role)
@@ -167,6 +168,14 @@ for (const locale of LOCALES) {
         if (width < 760) expect((await line.boundingBox())?.height).toBeLessThan(30)
         else await expect(page.locator('.space-role')).toHaveText(role)
       }
+    }
+    // The two that a personal space has as well name no team there.
+    await app.auditSignIn(true, locale)
+    await page.setViewportSize({ width: 390, height: 900 })
+    for (const path of ['analytics', 'audit-log']) {
+      await openInLocale(page, app, `/app/${path}`, locale)
+      await expect(page.locator('main h1')).toBeVisible()
+      await expect(page.locator('.page-context'), path).toHaveCount(0)
     }
   })
 

@@ -10,6 +10,7 @@ import { ErrorSummary, Field, type FieldErrors, parseWhole } from '../components
 import { OptionalDateInput } from '../components/OptionalDateInput.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { TeamPageContext } from '../components/TeamPageContext.tsx'
 import { isKnownTimeZone, zoned } from '../format.ts'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
@@ -218,6 +219,7 @@ export function AuditLogPage() {
     <>
       <PageHeader
         title={t('Audit log')}
+        context={<TeamPageContext />}
         lede={t(
           'Who changed what in this space: members, keys, integrations, bookings and settings.',
         )}
