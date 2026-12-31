@@ -109,7 +109,7 @@ export function ConfigurationStatus({
   if (status === 'loading')
     return (
       line === 'meta' && (
-        <span>
+        <span className="row-passing">
           <span role="status" className="row-extra">
             {t('Checking configuration…')}
           </span>{' '}

@@ -1941,7 +1941,7 @@ input[readonly] {
 }
 
 /* A passing notice such as "checking…" gives way before any lasting detail is cut. */
-.row-meta > [role="status"] {
+.row-meta > .row-passing {
   flex-shrink: 999999;
 }
 
