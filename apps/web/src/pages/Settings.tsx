@@ -414,147 +414,151 @@ function SettingsDestination({ page }: { page: Destination }) {
         title={t(title)}
         lede={page === 'personal' ? t('Manage your profile and booking defaults.') : undefined}
       />
-      {page === 'personal' ? (
-        <>
-          <section className="panel" aria-labelledby="profile-heading">
-            <h2 id="profile-heading">{t('Profile')}</h2>
-            {profile.status === 'loading' && <PageSkeleton label="Loading your profile…" />}
-            {profile.status === 'error' && (
-              <div className="alert alert-error" role="alert">
-                <p>
-                  {t('Could not load your profile.')} {ui(profile.message)}
-                </p>
-                <button type="button" className="button button-small" onClick={reload}>
-                  {t('Try again')}
-                </button>
-              </div>
-            )}
-            {profile.status === 'ready' && <ProfileForm profile={profile.data} me={me} />}
-          </section>
-
-          <section className="panel" aria-labelledby="account-heading">
-            <h2 id="account-heading">{t('Account')}</h2>
-            <DisplayNameForm name={me.user.name} />
-            <dl className="details">
-              <dt>{t('Email')}</dt>
-              <dd className="user-content" dir="ltr" data-l10n-value="identifier">
-                <BreakableText>{me.user.email}</BreakableText>
-              </dd>
-              <dt>{t('Organization')}</dt>
-              <dd className="user-content">
-                <bdi>
-                  <BreakableText>{me.organization.name}</BreakableText>
-                </bdi>
-                {me.organization.personal && <span className="muted">{t(' (personal)')}</span>}
-              </dd>
-              {!personal && (
-                <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
+      <div className="form-layout">
+        {page === 'personal' ? (
+          <>
+            <section className="panel" aria-labelledby="profile-heading">
+              <h2 id="profile-heading">{t('Profile')}</h2>
+              {profile.status === 'loading' && <PageSkeleton label="Loading your profile…" />}
+              {profile.status === 'error' && (
+                <div className="alert alert-error" role="alert">
+                  <p>
+                    {t('Could not load your profile.')} {ui(profile.message)}
+                  </p>
+                  <button type="button" className="button button-small" onClick={reload}>
+                    {t('Try again')}
+                  </button>
+                </div>
               )}
-            </dl>
-            <p>
-              <Link className="button" to={PATHS.newTeam}>
-                {t('Create team')}
-              </Link>
-            </p>
-          </section>
-          {shell?.accountDeletionEnabled && me.principal.kind === 'session' && (
-            <section className="panel stack" aria-labelledby="deletion-heading">
-              <h2 id="deletion-heading">{t('Deletion and recovery')}</h2>
-              <div className="form-actions">
-                <Link className="button button-wrap button-quiet-danger" to={PATHS.deleteAccount}>
-                  {t('Delete account')}
-                </Link>
-                {!personal && currentOwner && (
-                  <Link className="button button-wrap button-quiet-danger" to={PATHS.deleteTeam}>
-                    {t('Delete team')}
-                  </Link>
+              {profile.status === 'ready' && <ProfileForm profile={profile.data} me={me} />}
+            </section>
+
+            <section className="panel" aria-labelledby="account-heading">
+              <h2 id="account-heading">{t('Account')}</h2>
+              <DisplayNameForm name={me.user.name} />
+              <dl className="details">
+                <dt>{t('Email')}</dt>
+                <dd className="user-content" dir="ltr" data-l10n-value="identifier">
+                  <BreakableText>{me.user.email}</BreakableText>
+                </dd>
+                <dt>{t('Organization')}</dt>
+                <dd className="user-content">
+                  <bdi>
+                    <BreakableText>{me.organization.name}</BreakableText>
+                  </bdi>
+                  {me.organization.personal && <span className="muted">{t(' (personal)')}</span>}
+                </dd>
+                {!personal && (
+                  <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
                 )}
-              </div>
-              <div className="form-actions">
-                <Link to={PATHS.accountDeletion}>{t('Account deletion status')}</Link>
-                <Link to={PATHS.teamDeletion}>{t('Team deletion status')}</Link>
+              </dl>
+              <p>
+                <Link className="button" to={PATHS.newTeam}>
+                  {t('Create team')}
+                </Link>
+              </p>
+            </section>
+            {shell?.accountDeletionEnabled && me.principal.kind === 'session' && (
+              <section className="panel stack" aria-labelledby="deletion-heading">
+                <h2 id="deletion-heading">{t('Deletion and recovery')}</h2>
+                <div className="form-actions">
+                  <Link className="button button-wrap button-quiet-danger" to={PATHS.deleteAccount}>
+                    {t('Delete account')}
+                  </Link>
+                  {!personal && currentOwner && (
+                    <Link className="button button-wrap button-quiet-danger" to={PATHS.deleteTeam}>
+                      {t('Delete team')}
+                    </Link>
+                  )}
+                </div>
+                <div className="form-actions">
+                  <Link to={PATHS.accountDeletion}>{t('Account deletion status')}</Link>
+                  <Link to={PATHS.teamDeletion}>{t('Team deletion status')}</Link>
+                </div>
+              </section>
+            )}
+          </>
+        ) : (
+          <dl className="details">
+            <dt>{t('Organization')}</dt>
+            <dd className="user-content">
+              <bdi>
+                <BreakableText>{me.organization.name}</BreakableText>
+              </bdi>
+            </dd>
+            <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
+          </dl>
+        )}
+        {(personal || page === 'team') && (
+          <>
+            {!personal && me.principal.kind === 'session' && canEditTeamDetails && (
+              <TeamDetailsSettings
+                key={`team-details-${organizationId}`}
+                organization={me.organization}
+              />
+            )}
+            <BrandSettings
+              key={organizationId}
+              organizationId={organizationId}
+              {...(brandingPermissions?.some(({ operation }) => operation === 'branding.read') && {
+                permissionView: {
+                  read: canBrand('branding.read'),
+                  update: canBrand('branding.update'),
+                  upload: canBrand('branding.upload_logo'),
+                },
+              })}
+              canManage={
+                personal
+                  ? me.personalOrganizationId === organizationId
+                  : role.status === 'ready'
+                    ? !!role.data
+                        ?.split(',')
+                        .some((value) => ['owner', 'admin'].includes(value.trim()))
+                    : null
+              }
+            />
+            {me.principal.kind === 'session' &&
+              (personal ? me.personalOrganizationId === organizationId : canEditTeamDetails) && (
+                <>
+                  {shell?.customDomainsEnabled && (
+                    <BookingDomainSettings
+                      key={`${userId}:${organizationId}:${domainGrant}`}
+                      organizationId={organizationId}
+                      grant={domainGrant}
+                    />
+                  )}
+                  <EmbedOriginSettings
+                    key={`embeds-${organizationId}`}
+                    organizationId={organizationId}
+                  />
+                </>
+              )}
+            <section className="panel slack-integrations" aria-labelledby="integrations-heading">
+              <h2 id="integrations-heading">{t('Integrations')}</h2>
+              <div className="stack">
+                <SlackIntegrations key={organizationId} organizationId={organizationId} />
+                <WebhookIntegration key={`${userId}:${organizationId}:${location.key}`} />
               </div>
             </section>
-          )}
-        </>
-      ) : (
-        <dl className="details">
-          <dt>{t('Organization')}</dt>
-          <dd className="user-content">
-            <bdi>
-              <BreakableText>{me.organization.name}</BreakableText>
-            </bdi>
-          </dd>
-          <TeamRole role={role} reload={reloadRole} createdMember={createdMember} />
-        </dl>
-      )}
-      {(personal || page === 'team') && (
-        <>
-          {!personal && me.principal.kind === 'session' && canEditTeamDetails && (
-            <TeamDetailsSettings
-              key={`team-details-${organizationId}`}
-              organization={me.organization}
-            />
-          )}
-          <BrandSettings
-            key={organizationId}
-            organizationId={organizationId}
-            {...(brandingPermissions?.some(({ operation }) => operation === 'branding.read') && {
-              permissionView: {
-                read: canBrand('branding.read'),
-                update: canBrand('branding.update'),
-                upload: canBrand('branding.upload_logo'),
-              },
-            })}
-            canManage={
-              personal
-                ? me.personalOrganizationId === organizationId
-                : role.status === 'ready'
-                  ? !!role.data
-                      ?.split(',')
-                      .some((value) => ['owner', 'admin'].includes(value.trim()))
-                  : null
-            }
-          />
-          {me.principal.kind === 'session' &&
-            (personal ? me.personalOrganizationId === organizationId : canEditTeamDetails) && (
-              <>
-                {shell?.customDomainsEnabled && (
-                  <BookingDomainSettings
-                    key={`${userId}:${organizationId}:${domainGrant}`}
-                    organizationId={organizationId}
-                    grant={domainGrant}
-                  />
-                )}
-                <EmbedOriginSettings
-                  key={`embeds-${organizationId}`}
-                  organizationId={organizationId}
-                />
-              </>
+          </>
+        )}
+        {personal
+          ? enterprise
+          : page === 'team' &&
+            showEnterprise && (
+              <details ref={details} id="enterprise-settings" className="panel enterprise-settings">
+                <summary>
+                  {t('Enterprise sign-in and provisioning')}
+                  <span className="hint">
+                    {t(
+                      configured ? 'Configured' : known ? 'Not configured' : 'Review configuration',
+                    )}
+                  </span>
+                </summary>
+                <div className="stack">{enterprise}</div>
+              </details>
             )}
-          <section className="panel slack-integrations" aria-labelledby="integrations-heading">
-            <h2 id="integrations-heading">{t('Integrations')}</h2>
-            <div className="stack">
-              <SlackIntegrations key={organizationId} organizationId={organizationId} />
-              <WebhookIntegration key={`${userId}:${organizationId}:${location.key}`} />
-            </div>
-          </section>
-        </>
-      )}
-      {personal
-        ? enterprise
-        : page === 'team' &&
-          showEnterprise && (
-            <details ref={details} id="enterprise-settings" className="panel enterprise-settings">
-              <summary>
-                {t('Enterprise sign-in and provisioning')}
-                <span className="hint">
-                  {t(configured ? 'Configured' : known ? 'Not configured' : 'Review configuration')}
-                </span>
-              </summary>
-              <div className="stack">{enterprise}</div>
-            </details>
-          )}
+      </div>
     </>
   )
 }
@@ -677,9 +681,10 @@ function DisplayNameForm({ name }: { name: string }) {
         message={message}
         attempt={attempt}
       />
-      <fieldset className="form-fieldset" disabled={saving} role="presentation">
+      <fieldset className="form-fieldset form-grid" disabled={saving} role="presentation">
         <Field
           id="displayName"
+          className="form-span-4"
           label={t('Display name')}
           error={errors.displayName}
           hint={t('Shown on booking pages, in emails and in calendar invitations.')}
@@ -882,9 +887,10 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
         </p>
       )}
       <ErrorSummary errors={errors} labels={LABELS} message={formError} attempt={attempt} />
-      <fieldset className="form-fieldset stack" disabled={saving} role="presentation">
+      <fieldset className="form-fieldset form-grid" disabled={saving} role="presentation">
         <Field
           id="handle"
+          className="form-span-4"
           label={t('Handle')}
           error={errors.handle}
           hint={
@@ -919,6 +925,7 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
         </Field>
         <Field
           id="timeZone"
+          className="form-span-3"
           label={t('Time zone')}
           error={errors.timeZone}
           hint={t('Bookings are shown in this zone. Type to search, e.g. “Berlin”.')}
@@ -933,6 +940,7 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
         </Field>
         <Field
           id="locale"
+          className="form-span-3"
           label={t('Notification language')}
           error={errors.locale}
           hint={t(
@@ -949,38 +957,36 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
             </select>
           )}
         </Field>
-        <div className="field-grid">
-          <Field id="clock" label={t('Time format')}>
-            {(props) => (
-              <select
-                {...props}
-                value={draft.clock}
-                onChange={(e) => set('clock', e.target.value as ClockPreference)}
-              >
-                {Object.entries(CLOCK_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {t(label)}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field id="weekStart" label={t('First day of the week')}>
-            {(props) => (
-              <select
-                {...props}
-                value={draft.weekStart}
-                onChange={(e) => set('weekStart', e.target.value as WeekStartPreference)}
-              >
-                {Object.entries(WEEK_START_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {t(label)}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        </div>
+        <Field id="clock" label={t('Time format')} className="form-span-3">
+          {(props) => (
+            <select
+              {...props}
+              value={draft.clock}
+              onChange={(e) => set('clock', e.target.value as ClockPreference)}
+            >
+              {Object.entries(CLOCK_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {t(label)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field id="weekStart" label={t('First day of the week')} className="form-span-3">
+          {(props) => (
+            <select
+              {...props}
+              value={draft.weekStart}
+              onChange={(e) => set('weekStart', e.target.value as WeekStartPreference)}
+            >
+              {Object.entries(WEEK_START_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {t(label)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
       </fieldset>
       <div className="form-actions">
         <button type="submit" className="button button-primary" disabled={saving}>

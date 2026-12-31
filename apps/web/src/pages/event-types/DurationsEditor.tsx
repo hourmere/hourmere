@@ -132,31 +132,40 @@ export function DurationsEditor({
           {t('All 12 lengths are in use. Remove a length before adding another.')}
         </p>
       )}
-      <Field id="duration-to-add" label={t('Duration to add (minutes)')} error={error}>
-        {(props) => (
-          <input
-            {...props}
-            ref={input}
-            inputMode="numeric"
-            value={value}
-            onChange={(event) => {
-              clearTimeout(announcementTimer.current)
-              setAnnouncement('')
-              setValue(event.target.value)
-              setError(undefined)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                add()
-              }
-            }}
-          />
-        )}
-      </Field>
-      <button type="button" className="button button-small" onClick={() => add()}>
-        {t('Add duration')}
-      </button>
+      <div className="form-grid">
+        <Field
+          id="duration-to-add"
+          label={t('Duration to add (minutes)')}
+          error={error}
+          className="form-span-4"
+        >
+          {(props) => (
+            <div className="field-with-action">
+              <input
+                {...props}
+                ref={input}
+                inputMode="numeric"
+                value={value}
+                onChange={(event) => {
+                  clearTimeout(announcementTimer.current)
+                  setAnnouncement('')
+                  setValue(event.target.value)
+                  setError(undefined)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    add()
+                  }
+                }}
+              />
+              <button type="button" className="button" onClick={() => add()}>
+                {t('Add duration')}
+              </button>
+            </div>
+          )}
+        </Field>
+      </div>
       {showDefault && (
         <Field
           id="durationMinutes"

@@ -208,11 +208,11 @@ describe('first-run editor production-source negative controls', () => {
   })
 
   it('detects showing saved checks before the first save', () => {
-    const start = editor.indexOf('{saved && (', editor.indexOf('<ErrorSummary'))
-    const block = editor.slice(start, editor.indexOf('<fieldset className="form-fieldset"', start))
-    detects(block, '{saved && (', '{true && (', (code) => {
+    const start = editor.indexOf('const savedChecks = ')
+    const block = editor.slice(start, editor.indexOf('const settings = (', start))
+    detects(block, 'saved && !contextChanged && (', 'true && (', (code) => {
       const Checks = copy<react.ComponentType<{ saved: boolean }>>(
-        `function Checks({saved}) { const t=(text)=>text; const dirty=true; const contextChanged=false; return <>${code}</> }`,
+        `function Checks({saved}) { const t=(text)=>text; const dirty=true; const contextChanged=false; const revealLinkedSetting=()=>{}; ${code}; return <>{savedChecks}</> }`,
         'Checks',
       )
       const view = render(<Checks saved={false} />)
@@ -226,7 +226,7 @@ describe('first-run editor production-source negative controls', () => {
 
   it('detects losing reload recovery for an unsaved form after a context change', () => {
     const start = editor.indexOf('{!saved && contextChanged && (')
-    const block = editor.slice(start, editor.indexOf('{saved && (', start))
+    const block = editor.slice(start, editor.indexOf('{saved && contextChanged && (', start))
     detects(block, '!saved && contextChanged', 'false', (code) => {
       const Recovery = copy<react.ComponentType>(
         `function Recovery() { const saved=null; const contextChanged=true; const t=(text)=>text; const confirmReload=()=>{}; return <>${code}</> }`,

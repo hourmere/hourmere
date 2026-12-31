@@ -273,8 +273,8 @@ function NotificationRule({
         {t(category === 'reminders' ? 'Reminder {number}' : 'Follow-up {number}', { number })}
       </legend>
       {errors[id] && <FieldError id={`${id}-error`}>{errors[id]}</FieldError>}
-      <div className="notification-timing">
-        <Field id={presetId} label={t('Timing preset')}>
+      <div className="form-grid">
+        <Field id={presetId} label={t('Timing preset')} className="form-span-3">
           {(props) => (
             <select
               {...props}
@@ -301,6 +301,7 @@ function NotificationRule({
           )}
           hint={t('Use 5–43,200 whole minutes, up to 30 days.')}
           error={errors[field('offsetMinutes')]}
+          className="form-span-3"
         >
           {(props) => (
             <input

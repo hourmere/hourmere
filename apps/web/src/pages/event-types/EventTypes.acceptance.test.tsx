@@ -157,7 +157,7 @@ for (const account of ['empty', 'existing'] as const) {
           [...view.container.querySelectorAll('form input, form select, form textarea')]
             .filter((control) => !control.closest('details'))
             .map((control) => control.id),
-        ).toEqual(['title', 'slug', 'durationMinutes', 'location-kind'])
+        ).toEqual(['title', 'durationMinutes', 'slug', 'location-kind'])
         expect((document.getElementById('location-kind') as HTMLSelectElement).value).toBe(
           existing ? 'google_meet' : '',
         )

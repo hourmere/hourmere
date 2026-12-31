@@ -452,72 +452,80 @@ function Picker({
           )}
         </p>
       )}
-      <fieldset disabled={disabled || busy}>
+      <fieldset className="form-fieldset form-grid" disabled={disabled || busy}>
         <legend>{t('Email display')}</legend>
-        <label htmlFor={`${id}-duration`}>{t('Meeting length')}</label>
-        <MeetingLengthSelect
-          control={{ id: `${id}-duration` }}
-          allowed={event.allowedDurationsMinutes}
-          value={durationMinutes}
-          onChange={(minutes) => {
-            invalidate()
-            setSelected([])
-            setStale([])
-            setDuration(minutes)
-          }}
-        />
-        <label htmlFor={`${id}-language`}>{t('Email language')}</label>
-        <select
-          id={`${id}-language`}
-          value={locale}
-          onChange={(change) => {
-            version.current += 1
-            if (resolveOrigin) setPreviewVisible(false)
-            setManual(false)
-            setStatus(null)
-            setLocale(change.target.value as InterfaceLanguage)
-          }}
-        >
-          {registeredLocales.map(({ code, nativeName }) => (
-            <option key={code} value={code} lang={code}>
-              {nativeName}
-            </option>
-          ))}
-        </select>
-        <label htmlFor={`${id}-zone`}>{t('Display time zone')}</label>
-        <select
-          id={`${id}-zone`}
-          value={displayTimeZone}
-          onChange={(change) => {
-            version.current += 1
-            if (resolveOrigin) setPreviewVisible(false)
-            setManual(false)
-            setStatus(null)
-            setZone(change.target.value)
-          }}
-        >
-          {zones.map((zone) => (
-            <option key={zone} value={zone}>
-              {zone}
-            </option>
-          ))}
-        </select>
+        <div className="field form-span-2">
+          <label htmlFor={`${id}-duration`}>{t('Meeting length')}</label>
+          <MeetingLengthSelect
+            control={{ id: `${id}-duration` }}
+            allowed={event.allowedDurationsMinutes}
+            value={durationMinutes}
+            onChange={(minutes) => {
+              invalidate()
+              setSelected([])
+              setStale([])
+              setDuration(minutes)
+            }}
+          />
+        </div>
+        <div className="field form-span-2">
+          <label htmlFor={`${id}-language`}>{t('Email language')}</label>
+          <select
+            id={`${id}-language`}
+            value={locale}
+            onChange={(change) => {
+              version.current += 1
+              if (resolveOrigin) setPreviewVisible(false)
+              setManual(false)
+              setStatus(null)
+              setLocale(change.target.value as InterfaceLanguage)
+            }}
+          >
+            {registeredLocales.map(({ code, nativeName }) => (
+              <option key={code} value={code} lang={code}>
+                {nativeName}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field form-span-2">
+          <label htmlFor={`${id}-zone`}>{t('Display time zone')}</label>
+          <select
+            id={`${id}-zone`}
+            value={displayTimeZone}
+            onChange={(change) => {
+              version.current += 1
+              if (resolveOrigin) setPreviewVisible(false)
+              setManual(false)
+              setStatus(null)
+              setZone(change.target.value)
+            }}
+          >
+            {zones.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </select>
+        </div>
         <p className="hint">
           {t(
             'The language and time zone selected here apply only to the email snippet. Booking pages use each invitee’s preferences.',
           )}
         </p>
-        <label htmlFor={`${id}-date`}>
-          {t('Availability date ({zone})', { zone: displayTimeZone })}
-        </label>
-        <input
-          id={`${id}-date`}
-          type="date"
-          value={date}
-          onChange={(change) => {
-            if (change.target.value) setDate(change.target.value)
-          }}
-        />
+        <div className="field form-span-4">
+          <label htmlFor={`${id}-date`}>
+            {t('Availability date ({zone})', { zone: displayTimeZone })}
+          </label>
+          <input
+            id={`${id}-date`}
+            type="date"
+            value={date}
+            onChange={(change) => {
+              if (change.target.value) setDate(change.target.value)
+            }}
+          />
+        </div>
       </fieldset>
       <AvailableHostTimes loading={loading} error={loadError} disabled={disabled || busy}>
         {offered.length > 0

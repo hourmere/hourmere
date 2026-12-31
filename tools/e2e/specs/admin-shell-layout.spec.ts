@@ -112,6 +112,52 @@ test('date ranges stay inside their card at every width', async ({ page, app }) 
   }
 })
 
+test.describe('single date fields', () => {
+  test.use({ slotSnippets: true })
+
+  test('stay inside their card at every width', async ({ page, app }) => {
+    await app.authorizeTeamSession()
+    const list = async (path: string) =>
+      (
+        (await (await page.request.get(`${app.url}/api/v1/${path}`)).json()) as {
+          data: { id: string; schedulingType?: string }[]
+        }
+      ).data
+    const schedule = (await list('schedules'))[0]
+    const event = (await list('event-types')).find((item) => item.schedulingType === 'round_robin')
+    if (!schedule || !event) throw new Error('The fixture has no schedule or event type')
+    const cases = [
+      { path: '/app/meeting-polls/new', count: 2 },
+      { path: '/app/availability/troubleshoot', count: 1 },
+      { path: `/app/availability/${schedule.id}`, open: 'Add a date override', count: 1 },
+      { path: `/app/event-types/${event.id}`, open: 'Pick open times', count: 1 },
+    ]
+    for (const { path, open: button, count } of cases) {
+      await open(page, app, path, 'en')
+      if (button) await page.getByRole('button', { name: button, exact: true }).click()
+      const dates = page.locator('input:is([type="date"], [type="datetime-local"])')
+      await expect(dates).toHaveCount(count)
+      for (const width of [320, 390, 820, 1180]) {
+        await page.setViewportSize({ width, height: 900 })
+        const label = `${path} at ${width}px`
+        const inside = await dates.evaluateAll((inputs) =>
+          (inputs as HTMLInputElement[]).map((input) => {
+            // As above: iOS Safari's sizing of natively styled date inputs.
+            if (getComputedStyle(input).appearance !== 'none') input.style.boxSizing = 'content-box'
+            const card = input.closest('.panel') as HTMLElement
+            const box = card.getBoundingClientRect()
+            const { left, right, height } = input.getBoundingClientRect()
+            const padding = Number.parseFloat(getComputedStyle(card).paddingRight)
+            return left >= box.left && right <= box.right - padding && height === 40
+          }),
+        )
+        expect(inside, label).toEqual(Array.from({ length: count }, () => true))
+        await expectNoSidewaysScroll(page, label)
+      }
+    }
+  })
+})
+
 test('desktop navigation scrolls above the account button and fills the window', async ({
   page,
   app,

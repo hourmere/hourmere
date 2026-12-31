@@ -97,6 +97,7 @@ export function SuccessRedirectEditor({
           )}
         </Field>
         <fieldset
+          className="form-fieldset form-grid form-choices"
           id="successRedirect.parameters"
           tabIndex={-1}
           aria-describedby={`success-redirect-parameters-hint${errors['successRedirect.parameters'] ? ' successRedirect.parameters-error' : ''}`}
@@ -115,7 +116,7 @@ export function SuccessRedirectEditor({
           {PARAMETERS.filter(
             ({ value }) => value !== 'inviteeName' && value !== 'inviteeEmail',
           ).map(({ value, label }) => (
-            <label className="checkbox" key={value}>
+            <label className="checkbox form-span-3" key={value}>
               <input
                 type="checkbox"
                 checked={draft.successRedirectParameters.includes(value)}
@@ -164,7 +165,7 @@ export function SuccessRedirectEditor({
           {PARAMETERS.filter(
             ({ value }) => value === 'inviteeName' || value === 'inviteeEmail',
           ).map(({ value, label }) => (
-            <label className="checkbox" key={value}>
+            <label className="checkbox form-span-3" key={value}>
               <input
                 type="checkbox"
                 disabled={!draft.includeInviteePersonalData}

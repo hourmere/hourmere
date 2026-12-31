@@ -119,8 +119,8 @@ describe('essentials production-source negative controls', () => {
   })
 
   it('detects leaving an error-summary destination hidden after manual collapse', () => {
-    const start = source.indexOf('const link = (event.target as HTMLElement)')
-    const handler = reveal + source.slice(start, source.indexOf('      }}', start))
+    const start = source.indexOf('function revealLinkedSetting(')
+    const handler = reveal + source.slice(start, source.indexOf('// Opening only the inner', start))
     detects(handler, 'if (field) revealSetting(field)', 'if (field) return', (copy) => {
       const view = render(
         <form>
@@ -132,9 +132,11 @@ describe('essentials production-source negative controls', () => {
         </form>,
       )
       try {
-        compile<() => void>(`function activate() { ${copy} }`, 'activate', {
-          event: { target: view.container.querySelector('a') },
-        })()
+        compile<(event: object) => void>(
+          copy,
+          'revealLinkedSetting',
+          {},
+        )({ target: view.container.querySelector('a') })
         expect(view.container.querySelector('details')?.open).toBe(true)
       } finally {
         view.unmount()

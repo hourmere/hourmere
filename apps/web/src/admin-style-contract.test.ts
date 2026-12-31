@@ -86,6 +86,15 @@ describe('admin polish CSS protections', () => {
     )
   })
 
+  it('sizes form grids by the form and undoes the native date sizing of iOS Safari', () => {
+    expect(rule('.form-layout')).toContain('container: form-layout / inline-size;')
+    expect(rule('.form-grid')).toContain('grid-template-columns: minmax(0, 1fr);')
+    expect(styles).toMatch(
+      /@container form-layout \(min-width: 30rem\) \{\s*\.form-grid \{\s*grid-template-columns: repeat\(6, minmax\(0, 1fr\)\);/,
+    )
+    expect(rule('input:is([type="date"], [type="datetime-local"])')).toContain('appearance: none;')
+  })
+
   it('separates analytics metrics and spaces the caption', () => {
     expect(rule('.metric-cards')).toContain('display: grid;')
     expect(rule('.metric-cards > div')).toContain('padding: var(--space-4);')
@@ -153,7 +162,10 @@ describe('admin polish CSS protections', () => {
     )
     expect(rule('.sticky-form-actions')).toContain('position: static;')
     expect(rule('.sticky-form-actions')).toContain('bottom: 0;')
-    expect(rule('.sticky-form-actions')).toContain('background: var(--surface);')
+    expect(rule('.sticky-form-actions')).toContain(
+      'background: color-mix(in srgb, var(--surface) 92%, transparent);',
+    )
+    expect(rule('.sticky-form-actions')).toContain('border-top: 1px solid var(--border);')
     expect(styles).toMatch(
       /@media \(min-height: 501px\)\s*\{\s*\.sticky-form-actions\[data-sticky="true"\] \{\s*position: sticky;/,
     )

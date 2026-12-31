@@ -104,32 +104,35 @@ function ZoomAccounts({
           </button>
         </div>
       )}
-      <Field
-        id="zoomConnectionId"
-        label={t('Zoom meetings account')}
-        error={errors.zoomConnectionId}
-      >
-        {(props) => (
-          <select
-            {...props}
-            value={draft.zoomConnectionId}
-            disabled={disabled || state.status !== 'ready'}
-            onChange={(e) => set('zoomConnectionId', e.target.value)}
-          >
-            <option value="">{t('Choose an account')}</option>
-            {draft.zoomConnectionId && !accounts.some((c) => c.id === draft.zoomConnectionId) && (
-              <option value={draft.zoomConnectionId}>
-                {t('Saved account — unavailable for a new selection')}
-              </option>
-            )}
-            {accounts.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.displayName || c.accountEmail || t('Zoom account')}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
+      <div className="form-grid">
+        <Field
+          className="form-span-4"
+          id="zoomConnectionId"
+          label={t('Zoom meetings account')}
+          error={errors.zoomConnectionId}
+        >
+          {(props) => (
+            <select
+              {...props}
+              value={draft.zoomConnectionId}
+              disabled={disabled || state.status !== 'ready'}
+              onChange={(e) => set('zoomConnectionId', e.target.value)}
+            >
+              <option value="">{t('Choose an account')}</option>
+              {draft.zoomConnectionId && !accounts.some((c) => c.id === draft.zoomConnectionId) && (
+                <option value={draft.zoomConnectionId}>
+                  {t('Saved account — unavailable for a new selection')}
+                </option>
+              )}
+              {accounts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.displayName || c.accountEmail || t('Zoom account')}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      </div>
       {state.status === 'ready' && accounts.length === 0 && (
         <p>
           {t(

@@ -117,8 +117,13 @@ export function TeamDetailsSettings({
       )}
       <form className="stack" onSubmit={submit} noValidate aria-labelledby="team-details-heading">
         <ErrorSummary errors={errors} labels={labels} message={error} attempt={attempt} />
-        <fieldset className="form-fieldset stack" disabled={saving} role="presentation">
-          <Field id="teamName" label={t(labels.teamName)} error={errors.teamName}>
+        <fieldset className="form-fieldset form-grid" disabled={saving} role="presentation">
+          <Field
+            id="teamName"
+            label={t(labels.teamName)}
+            error={errors.teamName}
+            className="form-span-3"
+          >
             {(props) => (
               <input
                 {...props}
@@ -136,6 +141,7 @@ export function TeamDetailsSettings({
             label={t(labels.teamSlug)}
             hint={t(TEAM_SLUG_FIELD_HINT)}
             error={errors.teamSlug}
+            className="form-span-3"
           >
             {(props) => (
               <input

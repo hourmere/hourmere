@@ -2256,25 +2256,14 @@ input[type="checkbox"].switch::after {
 
 /* An in-flow save bar remains reachable without covering focused controls. */
 .sticky-form-actions {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-2);
+  flex-wrap: nowrap;
   position: static;
   bottom: 0;
   z-index: 5;
   margin-bottom: 0;
-  padding: var(--space-2);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-}
-
-@media (min-width: 480px) {
-  .sticky-form-actions {
-    display: flex;
-    gap: var(--space-3);
-    padding: var(--space-3);
-  }
+  padding: 10px var(--space-3);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border-top: 1px solid var(--border);
 }
 
 @media (min-height: 501px) {
@@ -2293,7 +2282,16 @@ input[type="checkbox"].switch::after {
 }
 
 .sticky-form-actions .form-status {
+  flex: 1 1 0;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The primary action sits at the end of the bar but stays first in reading order. */
+.sticky-form-actions > .button {
+  order: 1;
+  flex: none;
+  max-width: 100%;
 }
 
 .preview {
@@ -3129,13 +3127,6 @@ input[aria-invalid="true"] {
   }
 }
 
-/* iOS Safari forces content-box sizing on natively styled date inputs, so their padding and
-   border would overflow the column. */
-.analytics-date-range input[type="date"] {
-  -webkit-appearance: none;
-  appearance: none;
-}
-
 .analytics-filters > .button {
   justify-self: start;
 }
@@ -3636,4 +3627,200 @@ details.panel[open] > summary {
 
 .troubleshoot-reasons li + li {
   margin-top: var(--space-1);
+}
+
+/* Form layout: field grid, the event type editor's top section and date inputs */
+
+/* Fields follow the width of the form around them, not the window's. */
+.form-layout {
+  container: form-layout / inline-size;
+}
+
+.form-layout > .panel:first-child {
+  margin-top: 0;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.form-grid > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.form-grid > p {
+  margin-block: 0;
+}
+
+/* Fields whose labels may wrap differently but whose help is alike line up by their ends. */
+.form-grid > .form-align-end {
+  align-self: end;
+}
+
+/* In rem, so that enlarged text returns to one column. */
+@container form-layout (min-width: 30rem) {
+  .form-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  /* A short field moves up beside its neighbour, over a full-width note between them. */
+  .form-grid-dense {
+    grid-auto-flow: row dense;
+  }
+
+  .form-grid > .form-span-2 {
+    grid-column: span 2;
+  }
+
+  .form-grid > .form-span-3 {
+    grid-column: span 3;
+  }
+
+  .form-grid > .form-span-4 {
+    grid-column: span 4;
+  }
+}
+
+.form-choices {
+  row-gap: var(--space-1);
+}
+
+/* Help goes under its control, so that fields in a row line up. */
+.form-layout .field > .hint {
+  order: 1;
+}
+
+.time-unit-field {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+}
+
+.time-unit-field > :not(input, select) {
+  grid-column: 1 / -1;
+}
+
+.time-unit-field > select {
+  width: auto;
+}
+
+.field-with-action {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.field-with-action > :is(input, select) {
+  flex: 1 1 10rem;
+  width: auto;
+}
+
+.duration-presets > legend:not(.visually-hidden) {
+  margin-bottom: 6px;
+}
+
+.duration-presets > .button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+}
+
+.form-layout .panel > form + .details,
+.form-layout .panel > .hint + .button,
+.form-grid + #hosts-hint {
+  margin-top: var(--space-3);
+}
+
+#hosts-hint {
+  margin-bottom: var(--space-3);
+}
+
+/* The saved configuration's state, beside the editor's title. */
+.editor-status {
+  position: relative;
+  flex: 1 1 14rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.editor-status p {
+  margin: 0;
+}
+
+.editor-status .event-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.editor-status .event-check-issues {
+  padding: 0;
+  list-style: none;
+}
+
+.saved-event-share {
+  position: relative;
+}
+
+/* The open-times picker is already inside this card. */
+.saved-event-share > .panel {
+  margin-bottom: 0;
+  padding: 0;
+  border: 0;
+}
+
+.saved-event-share fieldset + fieldset {
+  margin-top: var(--space-3);
+}
+
+.share-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The copy status is empty most of the time and must not leave a gap then. */
+.share-row > .copy {
+  gap: 0;
+}
+
+.share-row .copy-status:not(:empty) {
+  margin-inline-start: var(--space-2);
+}
+
+.share-row + .hint {
+  margin-top: var(--space-2);
+}
+
+.share-url {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  padding: 6px var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* iOS Safari forces content-box sizing on natively styled date inputs, so their padding and
+   border would overflow the column. */
+input:is([type="date"], [type="datetime-local"]) {
+  -webkit-appearance: none;
+  appearance: none;
+  /* The picker icon is taller than a line of text; keep the field as tall as the others. */
+  padding-block: 5px;
 }
