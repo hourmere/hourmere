@@ -306,8 +306,10 @@ test('the chosen date only breaks between its weekday and its date', async ({ pa
           }
           return [...found]
         }, samples)
-        // In wide text the narrowest box is too small for "30 de septiembre" as well.
-        const unexpected = broken.filter((text) => !wide || !/^\d+ de .*\d$/.test(text))
+        // In wide text the narrowest box can be too small for a day and its month as well.
+        const unexpected = broken.filter(
+          (text) => !wide || !/\d/.test(text) || /cut off/.test(text),
+        )
         expect(unexpected, `${language} at ${width}px${wide ? ' in wide text' : ''}`).toEqual([])
       }
     }

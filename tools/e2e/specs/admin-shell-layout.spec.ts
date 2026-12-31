@@ -325,9 +325,11 @@ test('audit log headers and short values never wrap per character', async ({ pag
         )
       if (width === 390) {
         const [short = 0, long = 0] = cells.plain
-        expect(short, `${label}: more than three lines`).toBeLessThanOrEqual(100)
+        // In wide text who did it takes a line of its own as well.
+        const extra = wideText ? 25 : 0
+        expect(short, `${label}: more than three lines`).toBeLessThanOrEqual(100 + extra)
         // The kind takes a line of its own where a long action leaves too little beside it.
-        expect(long, `${label}: more than four lines`).toBeLessThanOrEqual(125)
+        expect(long, `${label}: more than four lines`).toBeLessThanOrEqual(125 + extra)
         const cut = await table
           .locator('td:nth-child(5) .audit-cell > code')
           .evaluateAll((kinds) =>

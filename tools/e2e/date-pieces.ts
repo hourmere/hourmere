@@ -10,6 +10,15 @@ export function brokenDateTimes(root: Element, selector: string): string[] {
     const offset = piece.textContent.search(/ GMT\S*$/)
     if (text && offset > 0) range.setEnd(text, offset)
     const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)))
-    return lines.size > 1 ? [`"${piece.textContent}" is broken`] : []
+    if (lines.size <= 1) return []
+    // Text wider than the whole line has to break; anything else could have moved down whole.
+    let block = (piece.closest('.date-time')?.parentElement ?? piece) as HTMLElement
+    while (block.parentElement && getComputedStyle(block).display.startsWith('inline'))
+      block = block.parentElement
+    const { whiteSpace } = (piece as HTMLElement).style
+    ;(piece as HTMLElement).style.whiteSpace = 'nowrap'
+    const width = range.getBoundingClientRect().width
+    ;(piece as HTMLElement).style.whiteSpace = whiteSpace
+    return width > block.clientWidth ? [] : [`"${piece.textContent}" is broken`]
   })
 }

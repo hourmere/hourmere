@@ -3859,10 +3859,11 @@ input[aria-invalid="true"] {
     flex: none;
   }
 
+  /* Takes the next line where its label and buttons do not fit beside the time. */
   .table-audit-log td:nth-child(3) {
     order: 2;
     flex: 1 1 0;
-    min-width: 0;
+    min-width: min-content;
   }
 
   .table-audit-log tbody tr::before {
@@ -3913,8 +3914,14 @@ input[aria-invalid="true"] {
   }
 
   .table-audit-log td:nth-child(3) .audit-copyable {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: 1 1 auto;
+    min-width: auto;
+  }
+
+  /* Fills the room there is without asking for any. */
+  .table-audit-log td:nth-child(3) .audit-id {
+    flex: 1 1 0;
+    width: 0;
   }
 
   .table-audit-log td:nth-child(4) .audit-cell {
