@@ -225,7 +225,24 @@ test('seeded analytics supports chart exploration and passes axe at 320, 768 and
       await expect(status).toHaveText('')
       await page.evaluate(settleAuditLayout)
       expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(width)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+      // Name whatever reaches past the window, so a failure on another machine's fonts can be read.
+      const beyond = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('body *')]
+          .filter(
+            (element) =>
+              element.getClientRects().length > 0 &&
+              element.getBoundingClientRect().right > document.documentElement.clientWidth,
+          )
+          .slice(0, 6)
+          .map((element) => {
+            const { right, width } = element.getBoundingClientRect()
+            return `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 40)} right ${right.toFixed(1)} width ${width.toFixed(1)}`
+          }),
+      )
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `${width}px: ${beyond.join('; ') || 'no element measured past the edge'}`,
+      ).toBe(width)
       const tooltipBounds = await tooltip.evaluate((node) => ({
         left: node.getBoundingClientRect().left,
         right: node.getBoundingClientRect().right,

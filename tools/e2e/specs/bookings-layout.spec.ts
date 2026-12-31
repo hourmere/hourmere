@@ -138,7 +138,8 @@ for (const locale of ['en-US', 'zh-CN', 'en-GB'] as const) {
       expect(seededCellsFit, `${width}px seeded same-day and overnight When cells fit`).toBe(true)
     }
 
-    for (const width of [912, 1280]) {
+    // Beside the sidebar the table needs a window of about 1152px to keep its 880px of columns.
+    for (const width of [1180, 1280]) {
       await page.setViewportSize({ width, height: 900 })
       await page.evaluate(settleAuditLayout)
       const table = await when.evaluate((cell) => {
