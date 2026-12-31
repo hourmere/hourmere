@@ -2816,17 +2816,6 @@ input[type="checkbox"].switch::after {
   font-weight: 600;
 }
 
-.question-fields {
-  display: grid;
-  gap: var(--space-3);
-}
-
-@media (min-width: 640px) {
-  .question-fields {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-}
-
 .question-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2862,6 +2851,19 @@ input[type="checkbox"].switch::after {
   gap: var(--space-1);
 }
 
+/* Where there is room, an option and its buttons share a line. */
+@container form-layout (min-width: 48rem) {
+  .option {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    column-gap: var(--space-3);
+  }
+
+  .option > .question-actions {
+    min-height: 40px;
+  }
+}
+
 .option-row {
   display: flex;
   align-items: center;
@@ -2888,6 +2890,27 @@ input[type="checkbox"].switch::after {
   .question-card {
     padding: var(--space-4);
   }
+}
+
+/* The editor's gaps already separate its headings. */
+.routing-rules-editor h2 {
+  margin: 0;
+}
+
+/* Mappings belong to the destination above them: a line marks them, not more indented cards. */
+.routing-rules-editor .answer-mappings {
+  padding: 0 0 0 var(--space-3);
+  border: 0;
+  border-inline-start: 3px solid var(--border);
+  border-radius: 0;
+}
+
+.answer-mappings > .question-card {
+  padding: 0;
+}
+
+legend.options-label {
+  margin-bottom: var(--space-1);
 }
 
 .routing-rules-editor .button {
@@ -4179,7 +4202,7 @@ details.panel[open] > summary {
   border: 0;
 }
 
-.saved-event-share fieldset + fieldset {
+.saved-event-share fieldset + fieldset:not([class]) {
   margin-top: var(--space-3);
 }
 

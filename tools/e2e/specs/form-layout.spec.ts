@@ -443,6 +443,12 @@ const EDITORS = [
     chips: true,
   },
   { id: 'workflow-create', form: '.workflow-editor', row: null, chips: true },
+  {
+    id: 'routing-manager-rules',
+    form: '[data-testid="routing-form-editor"]',
+    row: null,
+    chips: true,
+  },
   { id: 'team-workflow-edit', form: '.workflow-editor', row: null, chips: false },
 ] as const
 

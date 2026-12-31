@@ -36,9 +36,14 @@ export function RoutingTargetEditor(props: TargetProps) {
   const { t } = useI18n()
   const { target, onChange, path, errors } = props
   return (
-    <div className="stack">
+    <div className="form-grid">
       {errors[path] && <FieldError id={`${path}-error`}>{errors[path]}</FieldError>}
-      <Field id={`${path}.kind`} label={t('Destination type')} error={errors[`${path}.kind`]}>
+      <Field
+        id={`${path}.kind`}
+        className="form-span-3"
+        label={t('Destination type')}
+        error={errors[`${path}.kind`]}
+      >
         {(control) => (
           <select
             {...control}
@@ -154,6 +159,7 @@ function EventDestination({
     <>
       <Field
         id={field}
+        className="form-span-3"
         label={t('Event type')}
         hint={
           target.mappings.length > 0
@@ -254,7 +260,7 @@ function AnswerMappings({
   }, [focus])
 
   return (
-    <fieldset className="question-card" data-testid="routing-answer-mappings">
+    <fieldset className="question-card answer-mappings" data-testid="routing-answer-mappings">
       <legend className="question-legend">{t('Answer mappings')}</legend>
       <p className="hint">{t('Use routing answers to prefill these booking fields.')}</p>
       {errors[path] && <FieldError id={`${path}-error`}>{errors[path]}</FieldError>}
@@ -364,8 +370,13 @@ function MappingRow({
     <fieldset className="question-card">
       <legend className="question-legend">{t('Answer mapping {number}', { number })}</legend>
       {errors[path] && <FieldError id={`${path}-error`}>{errors[path]}</FieldError>}
-      <div className="question-fields">
-        <Field id={sourceControl} label={t('Routing question')} error={errors[sourceControl]}>
+      <div className="form-grid">
+        <Field
+          id={sourceControl}
+          className="form-span-3"
+          label={t('Routing question')}
+          error={errors[sourceControl]}
+        >
           {(control) => (
             <select
               {...control}
@@ -396,6 +407,7 @@ function MappingRow({
         </Field>
         <Field
           id={destinationControl}
+          className="form-span-3"
           label={t('Booking field')}
           error={errors[destinationControl]}
         >
@@ -453,13 +465,14 @@ function MappingRow({
         </div>
       )}
       {source?.type === 'select' && currentOptions.length > 0 && (
-        <div className="question-fields">
+        <div className="form-grid">
           {source.options.map(({ id, label }) => {
             const value = mapping.options?.[id] ?? ''
             return (
               <Field
                 key={id}
                 id={`${optionPath}.${id}`}
+                className="form-span-3"
                 label={
                   <span className="user-content">
                     <UserContentMessage

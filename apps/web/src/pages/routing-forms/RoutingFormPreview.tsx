@@ -155,56 +155,59 @@ function PreviewFields({
   return (
     <>
       <p className="muted">{t('Use sample answers to see which rule and destination apply.')}</p>
-      <form noValidate onSubmit={run}>
+      <form className="form-layout" noValidate onSubmit={run}>
         <ErrorSummary errors={errors} attempt={attempt} />
         <fieldset className="form-fieldset" disabled={blocked || state.status === 'loading'}>
-          {questions.map((question) => {
-            const id = answerId(question.id)
-            const value = answers[question.id] ?? ''
-            const change = (next: string) => {
-              setAnswers((current) => ({ ...current, [question.id]: next || null }))
-              setErrors({})
-              setState({ status: 'idle' })
-            }
-            return (
-              <Field
-                key={question.id}
-                id={id}
-                label={<bdi className="user-content">{question.label}</bdi>}
-                optional={!question.required}
-                error={errors[id]}
-              >
-                {(control) =>
-                  question.type === 'select' ? (
-                    <select
-                      {...control}
-                      required={question.required}
-                      value={value}
-                      onChange={(event) => change(event.target.value)}
-                    >
-                      <option value="">{t('Select an option')}</option>
-                      {question.options.map((option) => (
-                        <option key={option.id} value={option.id} dir="auto">
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      {...control}
-                      autoComplete="off"
-                      inputMode={question.type === 'email' ? 'email' : undefined}
-                      dir={question.type === 'email' ? 'ltr' : 'auto'}
-                      maxLength={ROUTING_FORM_LIMITS.textAnswerLength}
-                      required={question.required}
-                      value={value}
-                      onChange={(event) => change(event.target.value)}
-                    />
-                  )
-                }
-              </Field>
-            )
-          })}
+          <div className="form-grid">
+            {questions.map((question) => {
+              const id = answerId(question.id)
+              const value = answers[question.id] ?? ''
+              const change = (next: string) => {
+                setAnswers((current) => ({ ...current, [question.id]: next || null }))
+                setErrors({})
+                setState({ status: 'idle' })
+              }
+              return (
+                <Field
+                  key={question.id}
+                  id={id}
+                  className="form-span-3"
+                  label={<bdi className="user-content">{question.label}</bdi>}
+                  optional={!question.required}
+                  error={errors[id]}
+                >
+                  {(control) =>
+                    question.type === 'select' ? (
+                      <select
+                        {...control}
+                        required={question.required}
+                        value={value}
+                        onChange={(event) => change(event.target.value)}
+                      >
+                        <option value="">{t('Select an option')}</option>
+                        {question.options.map((option) => (
+                          <option key={option.id} value={option.id} dir="auto">
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        {...control}
+                        autoComplete="off"
+                        inputMode={question.type === 'email' ? 'email' : undefined}
+                        dir={question.type === 'email' ? 'ltr' : 'auto'}
+                        maxLength={ROUTING_FORM_LIMITS.textAnswerLength}
+                        required={question.required}
+                        value={value}
+                        onChange={(event) => change(event.target.value)}
+                      />
+                    )
+                  }
+                </Field>
+              )
+            })}
+          </div>
           <div className="form-actions">
             <button type="submit" className="button">
               {t('Run preview')}

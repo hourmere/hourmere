@@ -484,7 +484,12 @@ export function RoutingFormEditor({
 
   return (
     <>
-      <form className="editor" onSubmit={save} noValidate data-testid="routing-form-editor">
+      <form
+        className="editor form-layout"
+        onSubmit={save}
+        noValidate
+        data-testid="routing-form-editor"
+      >
         {issue && 'context' in issue ? (
           <OrganizationContextConflict error={issue.context} />
         ) : (
@@ -514,46 +519,54 @@ export function RoutingFormEditor({
         )}
         <fieldset className="form-fieldset" disabled={!canSave || !!busy || blocked || !!pending}>
           <div className="panel">
-            <Field id={titleField} label={t('Title')} error={errors[titleField]}>
-              {(control) => (
-                <input
-                  {...control}
-                  value={draft.title}
-                  onChange={(event) => change({ title: event.target.value })}
-                  maxLength={200}
-                  required
-                />
-              )}
-            </Field>
-            <Field
-              id={slugField}
-              label={t('Form address')}
-              hint={t('Use only lowercase letters, digits and hyphens.')}
-              error={errors[slugField]}
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  value={draft.slug}
-                  onChange={(event) => change({ slug: event.target.value })}
-                  maxLength={64}
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  required
-                />
-              )}
-            </Field>
-            <Field id={descriptionField} label={t('Description')} optional>
-              {(control) => (
-                <textarea
-                  {...control}
-                  value={draft.description ?? ''}
-                  onChange={(event) => change({ description: event.target.value })}
-                  maxLength={2000}
-                  rows={3}
-                />
-              )}
-            </Field>
+            <div className="form-grid">
+              <Field
+                id={titleField}
+                className="form-span-3"
+                label={t('Title')}
+                error={errors[titleField]}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    value={draft.title}
+                    onChange={(event) => change({ title: event.target.value })}
+                    maxLength={200}
+                    required
+                  />
+                )}
+              </Field>
+              <Field
+                id={slugField}
+                className="form-span-3"
+                label={t('Form address')}
+                hint={t('Use only lowercase letters, digits and hyphens.')}
+                error={errors[slugField]}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    value={draft.slug}
+                    onChange={(event) => change({ slug: event.target.value })}
+                    maxLength={64}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                  />
+                )}
+              </Field>
+              <Field id={descriptionField} label={t('Description')} optional>
+                {(control) => (
+                  <textarea
+                    {...control}
+                    value={draft.description ?? ''}
+                    onChange={(event) => change({ description: event.target.value })}
+                    maxLength={2000}
+                    rows={3}
+                  />
+                )}
+              </Field>
+            </div>
           </div>
           <div className="panel">
             <h2>{t('Questions')}</h2>
