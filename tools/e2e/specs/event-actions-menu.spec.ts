@@ -120,6 +120,17 @@ for (const locale of ['en', 'zh-CN'] as const) {
       else await trigger.click()
       await expect(items).toHaveCount(3)
       await waitUntilAtRest(menu)
+      // Safari once sized the menu to its 44px trigger and broke each label per character.
+      const wrapped = await items.evaluateAll(
+        (buttons) =>
+          buttons.filter((button) => {
+            const range = document.createRange()
+            range.selectNodeContents(button)
+            const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)))
+            return lines.size > 1 || getComputedStyle(button).whiteSpace !== 'nowrap'
+          }).length,
+      )
+      expect(wrapped, `${size} menu labels stay on one line`).toBe(0)
       const bounds = await items.evaluateAll((buttons) => {
         const root = document.documentElement
         const view = window.visualViewport

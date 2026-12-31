@@ -1940,6 +1940,11 @@ input[readonly] {
   text-overflow: ellipsis;
 }
 
+/* A passing notice such as "checking…" gives way before any lasting detail is cut. */
+.row-meta > [role="status"] {
+  flex-shrink: 999999;
+}
+
 .row-meta > * + *::before {
   display: inline-block;
   flex: none;
