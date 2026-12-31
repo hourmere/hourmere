@@ -6,6 +6,7 @@ import { goTo } from '../browser.ts'
 import { admin } from '../i18n/catalogues/zh-CN/admin.ts'
 import { selectAdminLanguage } from '../test/account-menu.ts'
 import { fakeApi, json, later, renderApp, signedIn } from '../test/fake-api.tsx'
+import { chooseRowAction, openRowMenu, rowMenuTrigger } from '../test/row-menu.ts'
 
 vi.mock('../browser.ts', () => ({ goTo: vi.fn() }))
 const account: Schemas['ConferenceConnection'] = {
@@ -179,7 +180,7 @@ describe('separate conference accounts page', () => {
     renderApp('/app/conferences')
     await user.click(await screen.findByRole('button', { name: 'Connect Zoom' }))
     expect(goTo).toHaveBeenCalledWith(authUrl)
-    await user.click(screen.getByRole('button', { name: 'Reconnect Zoom Settings' }))
+    await chooseRowAction('Reconnect Zoom', 'Settings')
     expect(requests.to('POST /api/v1/conference-connections/zoom/authorize')[0]?.body).toEqual({})
     expect(
       requests.to(`POST /api/v1/conference-connections/${account.id}/reconnect`)[0]?.body,
@@ -249,7 +250,9 @@ describe('separate conference accounts page', () => {
     expect(await screen.findByText('Meeting permissions')).toBeDefined()
     expect(screen.queryByRole('button', { name: /^Authorize Zoom meetings/ })).toBeNull()
     expect(
-      screen.getByRole('button', { name: 'Reconnect Zoom Settings' }).hasAttribute('disabled'),
+      (await openRowMenu('Settings'))
+        .getByRole('menuitem', { name: 'Reconnect Zoom' })
+        .hasAttribute('disabled'),
     ).toBe(false)
     expect(requests.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
@@ -365,10 +368,11 @@ describe('separate conference accounts page', () => {
     )
     await screen.findByText('Reconnection required')
     expect(
-      screen
-        .getByRole('button', { name: 'Refresh Zoom account Settings' })
+      (await openRowMenu('Settings'))
+        .getByRole('menuitem', { name: 'Refresh Zoom account' })
         .hasAttribute('disabled'),
     ).toBe(true)
+    await user.keyboard('{Escape}')
     expect(
       screen.getByRole('button', { name: 'Reconnect Zoom Settings' }).hasAttribute('disabled'),
     ).toBe(false)
@@ -382,7 +386,9 @@ describe('separate conference accounts page', () => {
     expect(screen.getByRole('alert').textContent).toBe('请先重新连接此 Zoom 账号，再刷新。')
     expect(screen.getByText('需要重新连接')).toBeDefined()
     expect(
-      screen.getByRole('button', { name: '刷新 Zoom 账号 Settings' }).hasAttribute('disabled'),
+      (await openRowMenu('Settings'))
+        .getByRole('menuitem', { name: '刷新 Zoom 账号' })
+        .hasAttribute('disabled'),
     ).toBe(true)
     const reconnect = screen.getByRole('button', { name: '重新连接 Zoom Settings' })
     expect(reconnect.hasAttribute('disabled')).toBe(false)
@@ -417,6 +423,7 @@ describe('separate conference accounts page', () => {
     renderApp('/app/conferences')
     const refresh = await screen.findByRole('button', { name: 'Refresh Zoom account Settings' })
     await user.click(refresh)
+    expect(refresh.textContent).toBe('Working…')
     expect(refresh.hasAttribute('disabled')).toBe(true)
     await user.click(refresh)
     expect(requests.to(`POST /api/v1/conference-connections/${account.id}/refresh`)).toHaveLength(1)
@@ -442,12 +449,15 @@ describe('separate conference accounts page', () => {
       },
     })
     renderApp('/app/conferences')
-    await user.click(await screen.findByRole('button', { name: 'Disconnect Zoom Settings' }))
+    await screen.findByText('Settings', { selector: '.row-name' })
+    await chooseRowAction('Disconnect Zoom', 'Settings')
     const group = screen.getByRole('group')
     expect(document.activeElement).toBe(within(group).getByRole('button', { name: 'Cancel' }))
     await user.keyboard('{Escape}')
     expect(requests.to(`DELETE /api/v1/conference-connections/${account.id}`)).toHaveLength(0)
-    await user.click(screen.getByRole('button', { name: 'Disconnect Zoom Settings' }))
+    expect(screen.queryByRole('group')).toBeNull()
+    expect(document.activeElement).toBe(rowMenuTrigger('Settings'))
+    await chooseRowAction('Disconnect Zoom', 'Settings')
     await user.click(
       within(screen.getByRole('group')).getByRole('button', { name: 'Disconnect Zoom' }),
     )

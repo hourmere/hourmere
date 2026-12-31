@@ -74,8 +74,7 @@ for (const locale of LOCALES) {
       ['meeting-polls', 4, { 390: 136, 820: 92, 1180: 72 }],
       ['workflows', 2, { 390: 150, 820: 150, 1180: 72 }],
       ['routing-forms', 3, { 390: 120, 820: 92, 1180: 72 }],
-      // Up to four actions in words, which a tablet can need two lines for.
-      ['conferences', 3, { 390: 290, 820: 200, 1180: 130 }],
+      ['conferences', 3, { 390: 200, 820: 130, 1180: 130 }],
       ['connected-apps', 2, { 390: 200, 820: 130, 1180: 92 }],
     ] as const) {
       await page.setViewportSize({ width: 820, height: 900 })
@@ -87,7 +86,7 @@ for (const locale of LOCALES) {
         list,
         heights,
         `${path} ${locale}`,
-        { conferences: Number.POSITIVE_INFINITY, workflows: 1180 }[path as string],
+        { workflows: 1180 }[path as string],
       )
     }
   })

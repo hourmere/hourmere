@@ -1678,7 +1678,7 @@ input[readonly] {
  * `row-select` before `row-body` holds a checkbox, or its room where a row has none. `row-more`
  * after `row-actions` is a full-width line below the row, for lists and messages. `row-stack` on
  * the row moves its actions below the text in a narrow list, for actions that are words rather
- * than icons; `row-stack-wide` does so on a tablet too. `row-spread` puts the actions beside the name alone and gives the details the
+ * than icons. `row-spread` puts the actions beside the name alone and gives the details the
  * whole row, for records with many details. `row-long` lets one detail of a `row-meta-wrap` line
  * wrap, for a sentence that must be read whole.
  *
@@ -2144,27 +2144,6 @@ span.row-name::after {
     padding-inline-end: var(--space-2);
   }
 }
-
-/* The same for three or four long actions, which leave a tablet no room either. */
-@container row-list not (min-width: 760px) {
-  .row-stack-wide {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .row-stack-wide > .row-body {
-    display: block;
-    flex-basis: calc(100% - var(--space-2));
-  }
-
-  .row-stack-wide > .row-actions {
-    flex: 0 1 auto;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2) 0;
-    margin-inline-start: auto;
-  }
-}
 /* ===== End of compact list rows ===== */
 
 .conference-accounts + p {
@@ -2616,10 +2595,6 @@ input[type="checkbox"].switch::after {
   font-size: var(--text-md);
 }
 
-.calendar-account .form-actions {
-  margin: 0;
-}
-
 /* Each way to connect a calendar: its explanation, then its button. */
 .calendar-connection:not(:last-child) {
   margin-bottom: var(--space-5);
@@ -2737,6 +2712,10 @@ input[type="checkbox"].switch::after {
   align-items: center;
   gap: var(--space-3);
   margin: var(--space-4) 0;
+}
+
+.calendar-account .form-actions {
+  margin: 0;
 }
 
 /* An in-flow save bar remains reachable without covering focused controls. */

@@ -16,6 +16,7 @@ export function ConfirmAction({
   busyLabel,
   failure,
   onConfirm,
+  onCancel,
   className = '',
 }: {
   /** The button's text. */
@@ -29,11 +30,16 @@ export function ConfirmAction({
   failure: string
   /** Does it; throws to show an error. The component may be gone when it resolves. */
   onConfirm: () => Promise<void>
+  /**
+   * Given when the action starts elsewhere, such as in a row's menu: the question is there from
+   * the start, and cancelling calls this, which removes it and returns the focus.
+   */
+  onCancel?: () => void
   className?: string
 }) {
   const { t, ui, uiText } = useI18n()
 
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState(onCancel !== undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<UiText | null>(null)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -54,6 +60,11 @@ export function ConfirmAction({
     else if (wasConfirming.current) start.current?.focus()
     wasConfirming.current = confirming
   }, [confirming])
+
+  function close() {
+    if (onCancel) onCancel()
+    else setConfirming(false)
+  }
 
   async function confirm() {
     setBusy(true)
@@ -89,7 +100,7 @@ export function ConfirmAction({
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !busy) {
           e.stopPropagation()
-          setConfirming(false)
+          close()
         }
       }}
     >
@@ -107,7 +118,7 @@ export function ConfirmAction({
           ref={cancel}
           type="button"
           className="button button-small button-quiet"
-          onClick={() => setConfirming(false)}
+          onClick={close}
           disabled={busy}
         >
           {t('Cancel')}

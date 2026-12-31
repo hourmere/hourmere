@@ -4,6 +4,7 @@ import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage } from '../api/errors.ts'
 import { goTo } from '../browser.ts'
+import { ActionMenu } from '../components/ActionMenu.tsx'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { ConfirmAction } from '../components/ConfirmAction.tsx'
 import { EmptyState } from '../components/EmptyState.tsx'
@@ -65,6 +66,10 @@ export function ConferencesPage() {
   const [state, reload] = useLoad(load),
     [search, setSearch] = useSearchParams()
   const [notice, setNotice] = useState<UiText | null>(() => outcome(search))
+  const [disconnecting, setDisconnecting] = useState<{
+    id: string
+    trigger: HTMLButtonElement | null
+  } | null>(null)
   const [error, setError] = useState<UiText | null>(null),
     [pending, setPending] = useState<string | null>(null)
   const mounted = useMounted(),
@@ -176,6 +181,7 @@ export function ConferencesPage() {
       api.DELETE('/api/v1/conference-connections/{id}', { params: { path: { id } }, body: {} }),
     )
     if (mounted.current) {
+      setDisconnecting(null)
       setNotice(msg('Local Zoom access disconnected.'))
       reload()
     }
@@ -299,8 +305,38 @@ export function ConferencesPage() {
                   'aria-labelledby': `${nameId}-${action} ${nameId}`,
                 })
                 const name = connection.displayName || connection.accountEmail || t('Zoom account')
+                const refreshable =
+                  connection.status === 'active' || connection.status === 'refreshing'
+                const actions = [
+                  {
+                    key: 'refresh',
+                    label: t('Refresh Zoom account'),
+                    disabled: !state.data.zoomEnabled || pending !== null || !refreshable,
+                    onSelect: () => void refresh(connection.id),
+                  },
+                  {
+                    key: 'reconnect',
+                    label: t('Reconnect Zoom'),
+                    disabled: !state.data.zoomEnabled || pending !== null,
+                    onSelect: () => void connect(connection.id),
+                  },
+                  ...(connection.mode === 'identity' && state.data.zoomMeetingsEnabled
+                    ? [
+                        {
+                          key: 'meetings',
+                          label: t('Authorize Zoom meetings'),
+                          disabled: !state.data.zoomEnabled || pending !== null,
+                          onSelect: () => void connect(connection.id, true),
+                        },
+                      ]
+                    : []),
+                ]
+                // The next useful step stays a button: repair the connection, then its permissions.
+                const next = !refreshable ? 'reconnect' : actions[2] ? 'meetings' : 'refresh'
+                const first = actions.find(({ key }) => key === next) ?? actions[0]
+                if (!first) return null
                 return (
-                  <li className="row row-spread row-stack-wide" key={connection.id}>
+                  <li className="row row-spread row-stack" key={connection.id}>
                     <div className="row-body">
                       <div className="row-title">
                         <span id={nameId} className="row-name user-content">
@@ -335,49 +371,45 @@ export function ConferencesPage() {
                       </div>
                     </div>
                     <div className="row-actions">
-                      {connection.mode === 'identity' && state.data.zoomMeetingsEnabled && (
-                        <button
-                          type="button"
-                          {...named('meetings')}
-                          className="button button-small"
-                          disabled={!state.data.zoomEnabled || pending !== null}
-                          onClick={() => void connect(connection.id, true)}
-                        >
-                          {t('Authorize Zoom meetings')}
-                        </button>
-                      )}
                       <button
                         type="button"
-                        {...named('reconnect')}
+                        {...named(first.key)}
                         className="button button-small"
-                        disabled={!state.data.zoomEnabled || pending !== null}
-                        onClick={() => void connect(connection.id)}
+                        disabled={first.disabled}
+                        onClick={first.onSelect}
                       >
-                        {t(pending === connection.id ? 'Working…' : 'Reconnect Zoom')}
+                        {pending === connection.id ? t('Working…') : first.label}
                       </button>
-                      <button
-                        type="button"
-                        {...named('refresh')}
-                        className="button button-small"
-                        disabled={
-                          !state.data.zoomEnabled ||
-                          pending !== null ||
-                          (connection.status !== 'active' && connection.status !== 'refreshing')
-                        }
-                        onClick={() => void refresh(connection.id)}
-                      >
-                        {t('Refresh Zoom account')}
-                      </button>
-                      {connection.status !== 'disconnected' && (
+                      <ActionMenu
+                        name={name}
+                        disabled={pending !== null}
+                        actions={[
+                          ...actions.filter((action) => action !== first),
+                          ...(connection.status === 'disconnected'
+                            ? []
+                            : [
+                                {
+                                  key: 'disconnect',
+                                  label: t('Disconnect Zoom'),
+                                  danger: true,
+                                  onSelect: (trigger: HTMLButtonElement | null) =>
+                                    setDisconnecting({ id: connection.id, trigger }),
+                                },
+                              ]),
+                        ]}
+                      />
+                      {disconnecting?.id === connection.id && (
                         <ConfirmAction
                           label="Disconnect Zoom"
-                          accessibleLabel={`${t('Disconnect Zoom')} ${name}`}
-                          className="button-quiet-danger"
                           prompt="Disconnect local Zoom access? Pending authorization attempts will also be cancelled. Remove the app separately in Zoom to revoke its grant."
                           confirmLabel="Disconnect Zoom"
                           busyLabel="Disconnecting…"
                           failure="Could not disconnect Zoom."
                           onConfirm={() => disconnect(connection.id)}
+                          onCancel={() => {
+                            setDisconnecting(null)
+                            disconnecting.trigger?.focus()
+                          }}
                         />
                       )}
                     </div>

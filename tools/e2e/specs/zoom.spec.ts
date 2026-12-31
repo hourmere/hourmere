@@ -1,4 +1,5 @@
 import { selectAdminLanguage } from '../account-menu.ts'
+import { chooseRowAction, openRowMenu } from '../row-menu.ts'
 import { expect, test } from '../zoom-fixtures.ts'
 
 const labels = {
@@ -83,11 +84,11 @@ for (const language of ['en', 'zh-CN'] as const) {
       ])
     await page.getByRole('button', { name: `${text.refresh} Settings`, exact: true }).click()
     await expect(page.getByText(text.refreshed, { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: `${text.disconnect} Settings`, exact: true }).click()
+    await chooseRowAction(page.locator('.conference-accounts > .row'), text.disconnect)
     await expect(page.getByRole('button', { name: text.cancel, exact: true })).toBeFocused()
     await page.keyboard.press('Escape')
     expect((await zoomApp.state()).active).toBe(1)
-    await page.getByRole('button', { name: `${text.disconnect} Settings`, exact: true }).click()
+    await chooseRowAction(page.locator('.conference-accounts > .row'), text.disconnect)
     await page
       .getByRole('group')
       .getByRole('button', { name: text.disconnect, exact: true })
@@ -118,9 +119,9 @@ for (const language of ['en', 'zh-CN'] as const) {
     await page.getByRole('button', { name: `${text.refresh} Settings`, exact: true }).click()
     await expect(page.getByRole('alert')).toHaveText(text.permission)
     await expect(page.getByText(text.reauth, { exact: true })).toBeVisible()
-    await expect(
-      page.getByRole('button', { name: `${text.refresh} Settings`, exact: true }),
-    ).toBeDisabled()
+    const menu = await openRowMenu(page.locator('.conference-accounts > .row'))
+    await expect(menu.getByRole('menuitem', { name: text.refresh, exact: true })).toBeDisabled()
+    await page.keyboard.press('Escape')
     expect(await zoomApp.state()).toMatchObject({ connections: 1, active: 0, secrets: 0 })
     const alternative = language === 'en' ? 'zh-CN' : 'en',
       other = labels[alternative]
@@ -234,9 +235,9 @@ test.describe('Zoom explicit meeting authorization', () => {
           })
           .first(),
       ).toBeVisible()
-      await expect(
-        page.getByRole('button', { name: `${text.refresh} Settings`, exact: true }),
-      ).toBeDisabled()
+      const menu = await openRowMenu(page.locator('.conference-accounts > .row'))
+      await expect(menu.getByRole('menuitem', { name: text.refresh, exact: true })).toBeDisabled()
+      await page.keyboard.press('Escape')
       expect(await zoomApp.state()).toMatchObject({
         connections: 1,
         meetingConnections: 1,
@@ -254,7 +255,7 @@ test.describe('Zoom explicit meeting authorization', () => {
         secrets: 1,
         attempts: 0,
       })
-      await page.getByRole('button', { name: `${text.disconnect} Settings`, exact: true }).click()
+      await chooseRowAction(page.locator('.conference-accounts > .row'), text.disconnect)
       await page
         .getByRole('group')
         .getByRole('button', { name: text.disconnect, exact: true })
