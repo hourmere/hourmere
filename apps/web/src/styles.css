@@ -1621,6 +1621,16 @@ input[readonly] {
   }
 }
 
+/*
+ * Beside the sidebar this table can have about 450px for five columns. A wider system font
+ * then needs more than that for one-word headers such as "Cancellations", and the table
+ * pushed the page sideways. Let a header hyphenate rather than hold its column open.
+ */
+.table-analytics thead th {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
 /* The activity table's four short columns need less padding to fit between 400 and 480px. */
 @container data-table (min-width: 400px) and (not (min-width: 480px)) {
   .table-analytics th,

@@ -225,23 +225,42 @@ test('seeded analytics supports chart exploration and passes axe at 320, 768 and
       await expect(status).toHaveText('')
       await page.evaluate(settleAuditLayout)
       expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(width)
-      // Name whatever reaches past the window, so a failure on another machine's fonts can be read.
-      const beyond = await page.evaluate(() =>
-        [...document.querySelectorAll<HTMLElement>('body *')]
-          .filter(
-            (element) =>
-              element.getClientRects().length > 0 &&
-              element.getBoundingClientRect().right > document.documentElement.clientWidth,
+      // Name what widens the page, so a failure on another machine's fonts can be read. Hide
+      // one subtree at a time and descend into the one whose absence makes the page fit.
+      const beyond = await page.evaluate(() => {
+        const root = document.documentElement
+        const fits = () => root.scrollWidth <= root.clientWidth
+        if (fits()) return []
+        const path: string[] = []
+        let node: Element = document.body
+        for (;;) {
+          let culprit: HTMLElement | undefined
+          // Later siblings first: the page content follows the sidebar.
+          for (const child of [...node.children].reverse()) {
+            if (!(child instanceof HTMLElement || child instanceof SVGElement)) continue
+            const element = child as HTMLElement
+            const shown = element.style.display
+            element.style.display = 'none'
+            const fixed = fits()
+            element.style.display = shown
+            if (fixed) {
+              culprit = element
+              break
+            }
+          }
+          if (!culprit) break
+          const { left, right } = culprit.getBoundingClientRect()
+          const style = getComputedStyle(culprit)
+          path.push(
+            `${culprit.tagName.toLowerCase()}.${String(culprit.getAttribute('class') ?? '').slice(0, 48)} ${left.toFixed(1)}..${right.toFixed(1)} scroll ${culprit.scrollWidth}/${culprit.clientWidth} ${style.position} ${style.overflowX}`,
           )
-          .slice(0, 6)
-          .map((element) => {
-            const { right, width } = element.getBoundingClientRect()
-            return `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 40)} right ${right.toFixed(1)} width ${width.toFixed(1)}`
-          }),
-      )
+          node = culprit
+        }
+        return path
+      })
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
-        `${width}px: ${beyond.join('; ') || 'no element measured past the edge'}`,
+        `${width}px: ${beyond.join(' > ') || 'no single subtree accounts for it'}`,
       ).toBe(width)
       const tooltipBounds = await tooltip.evaluate((node) => ({
         left: node.getBoundingClientRect().left,
