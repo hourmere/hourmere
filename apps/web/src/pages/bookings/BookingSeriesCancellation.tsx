@@ -165,7 +165,13 @@ export function BookingSeriesCancellationDialog({
         )}
         {conflict !== null && <OrganizationContextConflict error={conflict} />}
         <div className="form-actions">
-          <button type="button" className="button" ref={cancel} onClick={close} disabled={busy}>
+          <button
+            type="button"
+            className="button button-quiet"
+            ref={cancel}
+            onClick={close}
+            disabled={busy}
+          >
             {t(reviewAgain || conflict ? 'Close' : 'Cancel')}
           </button>
           {!reviewAgain && !conflict && (

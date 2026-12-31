@@ -301,7 +301,13 @@ function DeleteEventDialog({
       >
         {t(busy ? 'Deleting…' : 'Delete event type')}
       </button>
-      <button ref={cancel} type="button" className="button" disabled={busy} onClick={onClose}>
+      <button
+        ref={cancel}
+        type="button"
+        className="button button-quiet"
+        disabled={busy}
+        onClick={onClose}
+      >
         {t('Cancel')}
       </button>
       {failure && (

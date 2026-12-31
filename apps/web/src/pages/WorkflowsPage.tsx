@@ -387,7 +387,7 @@ function WorkflowListPage({
                     </button>
                     <button
                       ref={cancel}
-                      className="button button-small"
+                      className="button button-small button-quiet"
                       type="button"
                       disabled={busy}
                       onClick={() => setSelection(null)}

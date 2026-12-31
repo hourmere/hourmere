@@ -562,7 +562,7 @@ function Picker({
                 {stale.includes(slot.start) && <strong>{t('No longer offered')}</strong>}{' '}
                 <button
                   type="button"
-                  className="button button-small"
+                  className="button button-small button-quiet-danger"
                   aria-label={t('Remove {time}', { time: label(slot) })}
                   onClick={() => remove(slot)}
                 >

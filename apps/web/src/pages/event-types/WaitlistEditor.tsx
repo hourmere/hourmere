@@ -280,6 +280,7 @@ function WaitlistEntries({ eventTypeId, disabled }: { eventTypeId: string; disab
                         <ConfirmAction
                           key={version}
                           label={t('Remove entry')}
+                          className="button-quiet-danger"
                           prompt={t(
                             'Remove this waitlist entry? Their contact details will be cleared. No email will be sent.',
                           )}

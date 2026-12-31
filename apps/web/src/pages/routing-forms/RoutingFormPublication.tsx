@@ -193,7 +193,7 @@ export function RoutingFormPublication({
             <button
               ref={cancelButton}
               type="button"
-              className="button"
+              className="button button-quiet"
               onClick={() => setReview(undefined)}
               disabled={busy !== null}
             >

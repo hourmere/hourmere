@@ -89,8 +89,8 @@ export function OrderedLocationsEditor({
         const id = `location-option-${option.id}`
         const primary = option.id === draft.primaryLocationId
         return (
-          <fieldset key={option.id} className="stack">
-            <legend>
+          <fieldset key={option.id} className="question-card">
+            <legend className="question-legend">
               {ui(LOCATION_KINDS.find((kind) => kind.value === option.kind)?.label ?? '')}
             </legend>
             {option.kind === 'microsoft_teams' && !teamsDenied && (
@@ -125,7 +125,7 @@ export function OrderedLocationsEditor({
             </Field>
             {option.kind === 'phone' && (
               <>
-                <label>
+                <label className="checkbox">
                   <input
                     type="checkbox"
                     checked={option.askInvitee === true}
@@ -188,7 +188,7 @@ export function OrderedLocationsEditor({
                 )}
               </Field>
             )}
-            <label>
+            <label className="checkbox">
               <input
                 type="radio"
                 name="default-location"
@@ -225,7 +225,7 @@ export function OrderedLocationsEditor({
                 {t('Move location down')}
               </button>
               <button
-                className="button button-small"
+                className="button button-small button-quiet-danger"
                 type="button"
                 onClick={() => {
                   if (primary) set('locationKind', '')

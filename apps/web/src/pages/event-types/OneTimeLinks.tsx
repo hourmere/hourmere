@@ -479,6 +479,7 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
             {link.state === 'active' && !contextChanged && (
               <ConfirmAction
                 label={t('Revoke link')}
+                className="button-quiet-danger"
                 accessibleLabel={t('Revoke one-time link {0}', { '0': link.id })}
                 prompt={t('Revoke this one-time link? It will stop accepting new bookings.')}
                 confirmLabel={t('Revoke link')}

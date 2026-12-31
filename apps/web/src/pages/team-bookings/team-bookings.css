@@ -17,15 +17,6 @@
   padding-inline: var(--space-2);
 }
 
-.team-bookings-filters summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.team-bookings-filters form {
-  margin-top: 1rem;
-}
-
 .team-booking-filter-fields {
   min-width: 0;
   border: 0;
@@ -42,12 +33,22 @@
   border: 0;
   padding: 0;
   background: none;
-  color: var(--link);
+  color: var(--text);
   font: inherit;
+  font-weight: 600;
   text-align: start;
-  text-decoration: underline;
   text-underline-offset: 0.15em;
   cursor: pointer;
+}
+
+.team-booking-open:focus-visible {
+  text-decoration: underline;
+}
+
+@media (hover: hover) {
+  .team-booking-open:hover {
+    text-decoration: underline;
+  }
 }
 
 .team-booking-detail {

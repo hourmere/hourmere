@@ -17,10 +17,6 @@ p.event-settings-summary {
   margin-block-end: var(--space-4);
 }
 
-.event-settings-group > summary > .event-settings-summary {
-  margin-inline-start: 1em;
-}
-
 .event-settings-group > summary:focus-visible > .event-settings-summary,
 .panel:has(:focus-visible) > p.event-settings-summary {
   overflow-wrap: anywhere;
@@ -29,8 +25,4 @@ p.event-settings-summary {
 
 .event-basics > .event-settings-group {
   margin-bottom: 0;
-  padding: var(--space-3) 0 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
 }

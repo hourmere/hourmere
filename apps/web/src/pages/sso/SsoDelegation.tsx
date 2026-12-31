@@ -260,6 +260,7 @@ function DelegationForm({ kind, credentials, reload }: Props) {
                 <ConfirmAction
                   key={binding.id}
                   label="Revoke SSO delegation"
+                  className="button-quiet-danger"
                   prompt="Revoke this SSO delegation?"
                   confirmLabel="Revoke SSO delegation"
                   busyLabel="Revoking…"

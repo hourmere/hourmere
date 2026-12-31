@@ -287,6 +287,7 @@ export function WebhookCreateForm({
         <label className="checkbox webhook-enabled">
           <input
             type="checkbox"
+            className="switch"
             checked={draft.isActive}
             disabled={busy}
             onChange={(event) => onChange({ ...draft, isActive: event.currentTarget.checked })}
@@ -301,7 +302,12 @@ export function WebhookCreateForm({
           >
             {t('Create webhook')}
           </button>
-          <button type="button" className="button button-wrap" disabled={busy} onClick={onCancel}>
+          <button
+            type="button"
+            className="button button-wrap button-quiet"
+            disabled={busy}
+            onClick={onCancel}
+          >
             {t('Cancel')}
           </button>
         </div>
@@ -414,7 +420,7 @@ export function WebhookEditor({
         </button>
         <button
           type="button"
-          className="button button-wrap"
+          className="button button-wrap button-quiet-danger"
           disabled={busy}
           onClick={(event) => onConfirm('delete', event.currentTarget)}
         >

@@ -57,11 +57,11 @@ it.each(['owner', 'admin', 'member'])(
       await screen.findByText('Configuration not checked')
     }
     const html = screen.getByRole('main').innerHTML
-    // Digests of the rendered main element at the pre-change revision.
+    // Digests of the rendered main element. The manager one includes the switch control.
     expect(createHash('sha256').update(html).digest('hex')).toBe(
       role === 'member'
         ? '7b25b07e2d92126e9baee3f1ccf52fb9bb344440ae4d3f9658868e1e63068216'
-        : 'e3513325bae198069c2094aaeead7d405e1c818e06afdb5426dcd2c03e7a33f4',
+        : '6cee56b049916b210d3a85e399f2c74ba779b0c2ad8a0ebe16738256829dbf30',
     )
   },
 )

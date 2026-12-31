@@ -58,7 +58,7 @@ export function AvailabilityPage() {
           <EmptyState
             title={t('No schedules yet.')}
             action={
-              <Link to={PATHS.newSchedule} className="button">
+              <Link to={PATHS.newSchedule} className="button button-primary">
                 {t('Set your weekly hours')}
               </Link>
             }
@@ -129,7 +129,7 @@ function ScheduleCard({ schedule, onDefault }: { schedule: Schedule; onDefault: 
           <Link to={schedulePath(schedule.id)} className="schedule-title-link">
             {schedule.name}
           </Link>
-          {schedule.isDefault && <span className="badge badge-success">{t('Default')}</span>}
+          {schedule.isDefault && <span className="badge badge-accent">{t('Default')}</span>}
         </h3>
         <p className="muted">{schedule.timeZone.replaceAll('_', ' ')}</p>
         <p>

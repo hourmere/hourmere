@@ -134,7 +134,7 @@ export function RoutingQuestionsEditor({
                     />
                     <button
                       type="button"
-                      className="button button-small"
+                      className="button button-small button-quiet-danger"
                       onClick={() => {
                         const rest = questions.filter((item) => item.id !== question.id)
                         onChange(rest)
@@ -240,7 +240,7 @@ function QuestionOptions({
                 />
                 <button
                   type="button"
-                  className="button button-small"
+                  className="button button-small button-quiet-danger"
                   onClick={() => {
                     const rest = options.filter((item) => item.id !== option.id)
                     onChange(rest)

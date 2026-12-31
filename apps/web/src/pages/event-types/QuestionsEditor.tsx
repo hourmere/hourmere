@@ -329,7 +329,7 @@ function QuestionCard({
         </button>
         <button
           type="button"
-          className="button button-small"
+          className="button button-small button-quiet-danger"
           onClick={onRemove}
           aria-label={t('Remove question: {0}', { '0': name })}
         >

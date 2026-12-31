@@ -421,7 +421,7 @@ export function TeamOwnershipTransfer({
                   </button>
                   <button
                     type="button"
-                    className="button button-wrap"
+                    className="button button-wrap button-quiet"
                     disabled={busy}
                     onClick={dismiss}
                   >
@@ -452,7 +452,7 @@ export function TeamOwnershipTransfer({
               {canRevoke && (
                 <button
                   type="button"
-                  className="button button-wrap"
+                  className="button button-wrap button-quiet-danger"
                   disabled={busy}
                   onClick={() => void submit({ action: 'revoke', offer: pending })}
                 >

@@ -499,7 +499,7 @@ function CreateKeyForm({
           </p>
           <button
             type="button"
-            className="button button-small"
+            className="button button-small button-quiet"
             onClick={onCancelReplacement}
             disabled={creating}
           >
@@ -588,7 +588,7 @@ function CreateKeyForm({
           <div className="form-actions">
             <button
               type="button"
-              className="button"
+              className="button button-quiet"
               disabled={creating}
               onClick={() => {
                 setReview(null)
@@ -1004,7 +1004,7 @@ function RevokeButton({ apiKey, onRevoked }: { apiKey: ApiKey; onRevoked: (key: 
       <button
         ref={start}
         type="button"
-        className="button button-small"
+        className="button button-small button-quiet-danger"
         onClick={() => setConfirming(true)}
         aria-label={t('Revoke {0}', { '0': label })}
       >
@@ -1042,7 +1042,7 @@ function RevokeButton({ apiKey, onRevoked }: { apiKey: ApiKey; onRevoked: (key: 
         <button
           ref={cancel}
           type="button"
-          className="button button-small"
+          className="button button-small button-quiet"
           onClick={() => setConfirming(false)}
           disabled={revoking}
         >

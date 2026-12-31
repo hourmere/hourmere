@@ -194,7 +194,7 @@ function EventTypesCatalogue() {
                 !hostUserId &&
                 canCreate &&
                 !me.organization.personal && (
-                  <Link to={PATHS.newEventType} className="button">
+                  <Link to={PATHS.newEventType} className="button button-primary">
                     {t('Create your first event type')}
                   </Link>
                 )
@@ -399,12 +399,10 @@ function EventTypeTable({
                           role="switch"
                           aria-checked={isActive}
                           aria-label={t('Enable {0}', { '0': e.title })}
-                          className="button button-small event-enable-toggle"
+                          className="switch"
                           disabled={busy.includes(e.id)}
                           onClick={() => void toggle({ ...e, isActive }, original)}
-                        >
-                          <span aria-hidden="true">{isActive ? '✓' : '—'}</span>
-                        </button>
+                        />
                       )}
                       {e.isHidden && <span className="badge">{t('Unlisted')}</span>}
                       {isActive ? (
@@ -420,7 +418,7 @@ function EventTypeTable({
                         (roundRobinActive ? (
                           <span className="badge">{t('Round robin activated')}</span>
                         ) : (
-                          <Link to={eventTypePath(e.id)} className="badge">
+                          <Link to={eventTypePath(e.id)} className="badge badge-warning">
                             {t('Needs activation')}
                           </Link>
                         ))}

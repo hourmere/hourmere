@@ -315,7 +315,7 @@ function RoleChange({
           <div className="team-member-role-controls">
             <button
               type="button"
-              className="button button-small"
+              className="button button-small button-quiet"
               disabled={pending}
               onClick={close}
             >

@@ -241,7 +241,7 @@ function SeriesMember({
         {cancelFollowing && (
           <button
             type="button"
-            className="button"
+            className="button button-quiet-danger"
             disabled={cancelDisabled}
             onClick={cancelFollowing}
           >

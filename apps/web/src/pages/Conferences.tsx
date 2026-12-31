@@ -349,6 +349,7 @@ export function ConferencesPage() {
                   {connection.status !== 'disconnected' && (
                     <ConfirmAction
                       label="Disconnect Zoom"
+                      className="button-quiet-danger"
                       prompt="Disconnect local Zoom access? Pending authorization attempts will also be cancelled. Remove the app separately in Zoom to revoke its grant."
                       confirmLabel="Disconnect Zoom"
                       busyLabel="Disconnecting…"
