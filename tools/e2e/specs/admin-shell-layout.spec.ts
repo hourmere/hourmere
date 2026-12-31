@@ -613,6 +613,8 @@ test('an audit identifier is copied from a finger-sized target', async ({ page, 
       if (wide) await widenText(page)
       for (const width of [390, 820]) {
         await page.setViewportSize({ width, height: 900 })
+        // Coming from a tablet the navigation covers the page until it has become a closed drawer.
+        await expect(page.locator('.sidenav')).toBeVisible({ visible: width >= 760 })
         const targets = await table.evaluate((element) => {
           element.scrollIntoView({ block: 'center' })
           return [...element.querySelectorAll('.audit-copyable button')].map((button) => {
