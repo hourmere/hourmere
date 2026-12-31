@@ -101,7 +101,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
           // Shorter than a tablet in portrait: ten compact rows no longer fill 1180px.
           { width: 820, height: 700 },
         ]
-      : [{ width: 1280, height: 1000 }]
+      : [{ width: 1280, height: 900 }]
     for (const viewport of sizes) {
       await page.setViewportSize(viewport)
       await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))

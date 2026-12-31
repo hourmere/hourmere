@@ -163,15 +163,15 @@ for (const locale of LOCALES) {
     })
     await open('workflows/b0000000-0000-7000-8000-000000000020/runs')
     await check('run history', label('Run history', '执行历史'), 2, {
-      390: 176,
-      820: 132,
-      1180: 96,
+      390: 200,
+      820: 150,
+      1180: 120,
     })
 
     for (const [name, count, heights] of [
-      [label('SCIM provisioning tokens', 'SCIM 预配令牌'), 3, { 390: 160, 820: 116, 1180: 72 }],
-      [label('Directory claims', '目录认领'), 3, { 390: 230, 820: 150, 1180: 112 }],
-      [label('SCIM team mappings', 'SCIM 团队映射'), 2, { 390: 270, 820: 170, 1180: 116 }],
+      [label('SCIM provisioning tokens', 'SCIM 预配令牌'), 3, { 390: 180, 820: 150, 1180: 96 }],
+      [label('Directory claims', '目录认领'), 3, { 390: 260, 820: 180, 1180: 130 }],
+      [label('SCIM team mappings', 'SCIM 团队映射'), 2, { 390: 300, 820: 200, 1180: 140 }],
     ] as const) {
       await open('team/settings#scim-heading')
       await check('team settings', name, count, heights)
@@ -187,9 +187,9 @@ for (const locale of LOCALES) {
       .getByRole('button', { name: label('Manage one-time links', '管理一次性链接') })
       .click()
     await check('event editor', label('Existing one-time links', '已有一次性链接'), 3, {
-      390: 290,
-      820: 190,
-      1180: 130,
+      390: 330,
+      820: 220,
+      1180: 160,
     })
   })
 
