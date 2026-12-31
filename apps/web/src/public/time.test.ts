@@ -8,6 +8,7 @@ import { monthRequestRange } from './SlotPicker.tsx'
 import {
   dateKeyIn,
   formatDate,
+  formatDatePieces,
   formatDayNumber,
   formatMonth,
   formatTime,
@@ -171,6 +172,21 @@ describe('formatting', () => {
     expect(formatDate(nov1, 'UTC', 'th-TH')).toBe('วันอาทิตย์ที่ 1 พฤศจิกายน 2026')
     expect(formatDayNumber('2026-11-01', 'th-TH')).toBe('1')
     expect(formatDayNumber('2026-11-01', 'en-US')).toBe('1')
+  })
+
+  it.each([
+    ['en-US', ['Sunday', 'November 1, 2026']],
+    ['zh-CN', ['2026年11月1日', '星期日']],
+    ['de-DE', ['Sonntag', '1. November 2026']],
+    ['es-ES', ['domingo', '1 de noviembre de 2026']],
+    ['fr-FR', ['dimanche', '1 novembre 2026']],
+    ['pt-BR', ['domingo', '1 de novembro de 2026']],
+  ])('splits a full date only between the weekday and the date in %s', (locale, pieces) => {
+    const instant = at('2026-11-01T12:00:00Z')
+    expect(formatDatePieces(instant, 'UTC', locale)).toEqual(pieces)
+    // The pieces are the formatted date itself, less what separates them.
+    const letters = (text: string) => text.replace(/[ ,]/g, '')
+    expect(letters(formatDate(instant, 'UTC', locale))).toBe(letters(pieces.join('')))
   })
 
   it('writes times with 12 or 24 hours as the locale does', () => {

@@ -146,15 +146,27 @@ export function formatTimeRange(
     .join('')
 }
 
+const FULL_DATE = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' } as const
+
 /** `Tuesday, November 3, 2026`: the date an instant falls on in `timeZone`. */
 export function formatDate(ms: number, timeZone: string, locale: string): string {
-  return formatter(locale, {
-    timeZone,
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  }).format(ms)
+  return formatter(locale, { timeZone, ...FULL_DATE }).format(ms)
+}
+
+/** The weekday and the calendar date as formatDate writes them, in its order: where it may wrap. */
+export function formatDatePieces(ms: number, timeZone: string, locale: string): string[] {
+  const parts = formatter(locale, { timeZone, ...FULL_DATE }).formatToParts(ms)
+  const weekday = parts.findIndex(({ type }) => type === 'weekday')
+  const join = (group: Intl.DateTimeFormatPart[]) =>
+    group
+      .map(({ value }) => value)
+      .join('')
+      .replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '')
+  return [
+    join(parts.slice(0, weekday)),
+    parts[weekday]?.value ?? '',
+    join(parts.slice(weekday + 1)),
+  ].filter(Boolean)
 }
 
 /** A calendar date as the locale writes it, e.g. `Tuesday, November 3`. */

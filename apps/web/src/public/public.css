@@ -582,6 +582,11 @@
   color: var(--accent-soft-text);
 }
 
+/* A weekday or a date moves to the next line whole and only breaks inside when wider than it. */
+.public .chosen-time .date-piece {
+  display: inline-block;
+}
+
 .public .chosen-time .muted {
   color: inherit;
 }

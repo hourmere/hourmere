@@ -1,4 +1,5 @@
 import type { FrameLocator, Page } from '@playwright/test'
+import { formatDatePieces } from '../../../apps/web/src/public/time.ts'
 import { expect, test } from '../fixtures.ts'
 
 type Scope = Page | FrameLocator
@@ -260,3 +261,55 @@ for (const [locale, time] of [
         expect(found.slotColumns, `${label} popup: time columns`).toBeLessThanOrEqual(2)
       }
   })
+
+test('the chosen date only breaks between its weekday and its date', async ({ page, app }) => {
+  test.slow()
+  for (const language of ['en', 'zh-CN', 'de', 'es', 'fr', 'pt-BR']) {
+    await page
+      .context()
+      .addCookies([{ name: 'hourmere-language', value: language, url: app.url, sameSite: 'Lax' }])
+    await page.setViewportSize({ width: 820, height: 1180 })
+    await page.goto(app.url + app.personalPath)
+    await expect(page.locator('html')).toHaveAttribute('lang', language)
+    await openDay(page)
+    await page.locator('.slots button').first().click()
+    const date = page.locator('.chosen-time strong')
+    await expect(date.locator('.date-piece')).toHaveCount(2)
+    // Every weekday beside every month, with two-digit days.
+    const samples = Array.from({ length: 366 }, (_, index) =>
+      formatDatePieces(Date.UTC(2032, 0, 1 + index, 12), 'UTC', language),
+    )
+    for (const wide of [false, true]) {
+      if (wide) await widenText(page)
+      for (const width of [390, 700, 744, 760, 820, 1180]) {
+        await page.setViewportSize({ width, height: 1180 })
+        const broken = await date.evaluate((element, samples) => {
+          const pieces = [...element.querySelectorAll('.date-piece')]
+          const edge = element.parentElement?.getBoundingClientRect().right ?? 0
+          const found = new Set<string>()
+          for (const sample of samples) {
+            pieces.forEach((piece, index) => {
+              piece.textContent = sample[index] ?? ''
+            })
+            for (const piece of pieces) {
+              const text = piece.firstChild as Text
+              const range = document.createRange()
+              range.selectNodeContents(piece)
+              if ([...range.getClientRects()].some(({ right }) => right > edge + 0.5))
+                found.add(`${text.data} is cut off`)
+              // Only a date wider than the box may give up its year; day and month stay together.
+              const year = text.data.search(/,? (de )?\d{4}$/)
+              if (year > 0) range.setEnd(text, year)
+              if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1)
+                found.add(text.data)
+            }
+          }
+          return [...found]
+        }, samples)
+        // In wide text the narrowest box is too small for "30 de septiembre" as well.
+        const unexpected = broken.filter((text) => !wide || !/^\d+ de .*\d$/.test(text))
+        expect(unexpected, `${language} at ${width}px${wide ? ' in wide text' : ''}`).toEqual([])
+      }
+    }
+  }
+})

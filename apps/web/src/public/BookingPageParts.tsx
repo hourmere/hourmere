@@ -13,7 +13,15 @@ import { BookingFactIcon } from './BookingFactIcon.tsx'
 import type { BookingLocationOption } from './BookingForm.tsx'
 import { EventDescription } from './EventDescription.tsx'
 import { HostAvatar } from './PublicLayout.tsx'
-import { formatDate, formatTime, formatTimeRange, offsetAt, offsetLabel, zoneName } from './time.ts'
+import {
+  formatDate,
+  formatDatePieces,
+  formatTime,
+  formatTimeRange,
+  offsetAt,
+  offsetLabel,
+  zoneName,
+} from './time.ts'
 import { useVisitorTimePreferences } from './VisitorTimePreferences.tsx'
 
 type BookingEvent = PublicEventType | OneTimeBookingPage['eventType']
@@ -136,6 +144,27 @@ export function BookingEventInfo({
   )
 }
 
+/** Text whose dates and times, given in its order, each move to the next line whole. */
+function WholePieces({ text, pieces }: { text: string; pieces: readonly string[] }) {
+  const nodes: ReactNode[] = []
+  let rest = text
+  for (const piece of pieces) {
+    const at = rest.indexOf(piece)
+    if (at < 0) continue
+    const after = rest.slice(at + piece.length)
+    // A comma stays with the piece it follows.
+    const punctuation = after.match(/^\p{P}+/u)?.[0] ?? ''
+    nodes.push(
+      rest.slice(0, at),
+      <span key={nodes.length} className="date-piece" data-l10n-value="date">
+        {piece + punctuation}
+      </span>,
+    )
+    rest = after.slice(punctuation.length)
+  }
+  return [...nodes, rest]
+}
+
 export function BookingSelectedTime({
   slot,
   hostTimeZone,
@@ -176,10 +205,13 @@ export function BookingSelectedTime({
                 </>
               )}
               <time dateTime={instant}>
-                {t('{date}, {time}', {
-                  date: formatDate(Date.parse(instant), timeZone, locale),
-                  time: formatTime(Date.parse(instant), timeZone, locale, { clock }),
-                })}
+                <WholePieces
+                  text={t('{date}, {time}', {
+                    date: formatDate(Date.parse(instant), timeZone, locale),
+                    time: formatTime(Date.parse(instant), timeZone, locale, { clock }),
+                  })}
+                  pieces={formatDatePieces(Date.parse(instant), timeZone, locale)}
+                />
               </time>
               <span className="muted">
                 {t(' ({zone}, {offset})', {
@@ -193,7 +225,10 @@ export function BookingSelectedTime({
       ) : (
         <p>
           <strong data-l10n-value="date">
-            {formatDate(Date.parse(slot.start), timeZone, locale)}
+            <WholePieces
+              text={formatDate(Date.parse(slot.start), timeZone, locale)}
+              pieces={formatDatePieces(Date.parse(slot.start), timeZone, locale)}
+            />
           </strong>
           <br />
           {formatTimeRange(Date.parse(slot.start), Date.parse(slot.end), timeZone, locale, clock)}
@@ -210,12 +245,18 @@ export function BookingSelectedTime({
         offsetAt(Date.parse(slot.start), hostTimeZone) !==
           offsetAt(Date.parse(slot.start), timeZone) && (
           <p className="host-local-time user-content">
-            {t("That's {time} for the host", {
-              time: t('{date}, {time}', {
-                date: formatDate(Date.parse(slot.start), hostTimeZone, locale),
-                time: formatTime(Date.parse(slot.start), hostTimeZone, locale, { clock }),
-              }),
-            })}
+            <WholePieces
+              text={t("That's {time} for the host", {
+                time: t('{date}, {time}', {
+                  date: formatDate(Date.parse(slot.start), hostTimeZone, locale),
+                  time: formatTime(Date.parse(slot.start), hostTimeZone, locale, { clock }),
+                }),
+              })}
+              pieces={[
+                ...formatDatePieces(Date.parse(slot.start), hostTimeZone, locale),
+                formatTime(Date.parse(slot.start), hostTimeZone, locale, { clock }),
+              ]}
+            />
           </p>
         )}
       <button
