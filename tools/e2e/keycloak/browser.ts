@@ -1,7 +1,7 @@
 import type { Locator, Page, Response } from '@playwright/test'
 import { SAML_COMPLETE_PATH } from '../../../apps/server/src/sso-saml-state.ts'
 import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
-import { openAdminNavigation } from '../admin-menu.ts'
+import { closeAdminNavigation, openAdminNavigation } from '../admin-menu.ts'
 import {
   describeStrandedPage,
   expect,
@@ -186,6 +186,7 @@ export async function expectSession(
   }
   await openAdminNavigation(page)
   await expect(accountMenuButton(page)).toBeVisible()
+  await closeAdminNavigation(page)
   const response = await readFixtureApi(page, `${app.url}/api/v1/me`)
   expect(response.status()).toBe(200)
   expect(await response.json()).toMatchObject({
