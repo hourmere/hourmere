@@ -112,24 +112,36 @@ function MeetingPollListPage({
         </div>
       )}
       {data.length ? (
-        <ul className="card-list plain-list meeting-poll-list">
+        <ul
+          className="row-list"
+          // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+          role="list"
+          aria-label={t('Meeting polls')}
+        >
           {data.map((poll) => {
             const format = zoned(poll.displayTimeZone, formatLocale, clock)
             return (
-              <li className="panel card-item" key={poll.id}>
-                <div className="card-main">
-                  <h2 className="card-title">
-                    <Link className="user-content" to={meetingPollPath(poll.id, organizationId)}>
+              <li className="row" key={poll.id}>
+                <div className="row-body">
+                  <div className="row-title">
+                    <Link
+                      className="row-name user-content"
+                      to={meetingPollPath(poll.id, organizationId)}
+                    >
                       <bdi>{poll.title}</bdi>
                     </Link>
-                  </h2>
-                  <p>{t(POLL_STATUS[poll.status] ?? 'Unknown')}</p>
-                  <p className="muted">
-                    {t('Voting deadline: {deadline} ({timeZone})', {
-                      deadline: format.dateTime(poll.deadlineAt),
-                      timeZone: format.timeZone,
-                    })}
-                  </p>
+                    <span className={poll.status === 'open' ? 'badge badge-success' : 'badge'}>
+                      {t(POLL_STATUS[poll.status] ?? 'Unknown')}
+                    </span>
+                  </div>
+                  <div className="row-meta row-meta-wrap">
+                    <span className="row-long">
+                      {t('Voting deadline: {deadline} ({timeZone})', {
+                        deadline: format.dateTime(poll.deadlineAt),
+                        timeZone: format.timeZone,
+                      })}
+                    </span>
+                  </div>
                 </div>
               </li>
             )

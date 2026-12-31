@@ -139,7 +139,7 @@ describe('Workflow lifecycle', () => {
     const user = userEvent.setup()
     renderApp(PATHS.workflows)
 
-    expect(await screen.findByRole('heading', { name: workflow.name })).toBeTruthy()
+    expect(await screen.findByText(workflow.name)).toBeTruthy()
     const content = within(screen.getByRole('main'))
     expect(content.getByText('Disabled')).toBeTruthy()
     const enable = content.getByRole('button', { name: `Enable ${workflow.name}` })
@@ -292,7 +292,7 @@ describe('Workflow lifecycle', () => {
     await waitFor(() => expect(requests.to(`GET ${detail}`)).toHaveLength(1))
     await user.click(screen.getByRole('button', { name: /^Switch space/ }))
     await user.click(await screen.findByRole('menuitemradio', { name: new RegExp(team.name) }))
-    expect(await screen.findByRole('heading', { name: teamWorkflow.name })).toBeTruthy()
+    expect(await screen.findByText(teamWorkflow.name)).toBeTruthy()
     await pending.answer(json(200, workflow))
     expect(screen.queryByText(workflow.name)).toBeNull()
     expect(screen.queryByText('Workflow enabled.')).toBeNull()
@@ -325,12 +325,12 @@ describe('Workflow lifecycle', () => {
       expect(screen.getByRole('main').innerHTML).toBe(`${heading}${endHeading}${unavailable}`)
       return
     }
-    const rowHeading = await screen.findByRole('heading', { name })
-    expect(rowHeading.id).toMatch(/_r_[0-9a-z]+_/)
+    const rowName = await screen.findByText(name)
+    expect(rowName.id).toMatch(/_r_[0-9a-z]+_/)
     const newLink = `<a class="button button-primary" href="${PATHS.newWorkflow}" data-discover="true">New workflow</a>`
-    const rowStart = `<ul class="card-list plain-list"><li class="panel card-item"><div class="card-main"><h2 id="${rowHeading.id}" class="card-title user-content" data-l10n-value="name">${name}</h2><p>Disabled</p></div><div class="card-actions">`
+    const rowStart = `<ul class="row-list" role="list" aria-label="Workflows"><li class="row row-spread row-stack row-inactive"><div class="row-body"><div class="row-title"><span id="${rowName.id}" class="row-name user-content" data-l10n-value="name">${name}</span><span class="badge">Disabled</span></div></div><div class="row-actions">`
     const links = `<a class="button button-small" aria-label="Run history for ${name}" href="${workflowRunHistoryPath(id)}" data-discover="true">Run history</a><a class="button button-small" aria-label="Edit ${name}" href="${workflowEditPath(id)}" data-discover="true">Edit</a>`
-    const buttons = `<button id="${rowHeading.id}-enable" class="button button-small" type="button" aria-label="Enable ${name}">Enable</button><button id="${rowHeading.id}-delete" class="button button-small" type="button" aria-label="Delete ${name}">Delete</button>`
+    const buttons = `<button id="${rowName.id}-enable" class="button button-small" type="button" aria-label="Enable ${name}">Enable</button><button id="${rowName.id}-delete" class="button button-small button-quiet-danger" type="button" aria-label="Delete ${name}">Delete</button>`
     expect(screen.getByRole('main').innerHTML).toBe(
       `${heading}${newLink}${endHeading}${rowStart}${links}${buttons}</div></li></ul>`,
     )
@@ -352,7 +352,7 @@ describe('Workflow lifecycle', () => {
       [runs]: () => json(200, { data: [], nextCursor: null }),
     })
     renderApp(PATHS.workflows)
-    expect(await screen.findByRole('heading', { name: teamWorkflow.name })).toBeTruthy()
+    expect(await screen.findByText(teamWorkflow.name)).toBeTruthy()
     const main = within(screen.getByRole('main'))
     expect(main.getByRole('link', { name: 'Details' }).getAttribute('href')).toBe(
       workflowEditPath(id),

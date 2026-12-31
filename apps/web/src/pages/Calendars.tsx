@@ -607,203 +607,213 @@ export function CalendarsPage() {
                       </a>
                     </div>
                   )}
-                  <ul className="calendar-list">
+                  <ul
+                    className="row-list calendar-list"
+                    // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+                    role="list"
+                  >
                     {connection.calendars.map((calendar) => (
-                      <li className="calendar-item" key={calendar.id}>
-                        <h4 id={`calendar-${calendar.id}`}>
-                          <span data-l10n-value="name">{calendar.name}</span>
-                          {calendar.isPrimary ? t(' (primary)') : ''}
-                        </h4>
-                        <dl className="calendar-purpose">
-                          <div>
-                            <dt>{t('Conflict checks')}</dt>
-                            <dd>
-                              {calendar.checkConflicts
-                                ? t('Selected for conflict checks')
-                                : t('Not used for conflict checks')}
-                            </dd>
+                      <li className="row calendar-item" key={calendar.id}>
+                        <div className="row-body">
+                          <div className="row-title">
+                            <h4 id={`calendar-${calendar.id}`} className="row-name user-content">
+                              <span data-l10n-value="name">{calendar.name}</span>
+                              {calendar.isPrimary ? t(' (primary)') : ''}
+                            </h4>
                           </div>
-                          <div>
-                            <dt>{t('New bookings')}</dt>
-                            <dd>
-                              {state.data.destinationCalendarId === calendar.id
-                                ? destinationAvailable
-                                  ? permissionReview
-                                    ? t('Selected for new bookings — review permissions')
-                                    : t('Selected for new bookings')
-                                  : t('Selected for new bookings — unavailable')
-                                : t('Not a booking destination')}
-                            </dd>
-                          </div>
-                        </dl>
-                        {calendar.writebackStatus && calendar.writebackStatus !== 'succeeded' && (
-                          <p
-                            className={
-                              calendar.writebackStatus === 'failed'
-                                ? 'alert alert-error'
-                                : undefined
-                            }
-                          >
-                            {t(
-                              calendar.writebackStatus === 'failed'
-                                ? 'A booking copy needs attention.'
-                                : calendar.writebackStatus === 'retrying'
-                                  ? 'Hourmere will retry syncing a booking copy.'
-                                  : 'A booking copy has a pending change.',
-                            )}{' '}
-                            {calendar.writebackError &&
-                              Object.hasOwn(writebackMessages, calendar.writebackError) &&
-                              t(writebackMessages[calendar.writebackError])}
-                          </p>
-                        )}
-                        {connection.provider === 'google' &&
-                          calendar.accessRole === 'owner' &&
-                          state.data.destinationCalendarId === calendar.id &&
-                          calendar.timeZone &&
-                          state.data.defaultScheduleZone &&
-                          zoneName(calendar.timeZone) !==
-                            zoneName(state.data.defaultScheduleZone) && (
-                            <p className="alert alert-info">
+                          <dl className="row-meta row-meta-wrap calendar-purpose">
+                            <div className="row-long">
+                              <dt className="visually-hidden">{t('Conflict checks')}</dt>
+                              <dd>
+                                {calendar.checkConflicts
+                                  ? t('Selected for conflict checks')
+                                  : t('Not used for conflict checks')}
+                              </dd>
+                            </div>
+                            <div className="row-long">
+                              <dt className="visually-hidden">{t('New bookings')}</dt>
+                              <dd>
+                                {state.data.destinationCalendarId === calendar.id
+                                  ? destinationAvailable
+                                    ? permissionReview
+                                      ? t('Selected for new bookings — review permissions')
+                                      : t('Selected for new bookings')
+                                    : t('Selected for new bookings — unavailable')
+                                  : t('Not a booking destination')}
+                              </dd>
+                            </div>
+                          </dl>
+                        </div>
+                        <div className="row-more">
+                          {calendar.writebackStatus && calendar.writebackStatus !== 'succeeded' && (
+                            <p
+                              className={
+                                calendar.writebackStatus === 'failed'
+                                  ? 'alert alert-error'
+                                  : undefined
+                              }
+                            >
                               {t(
-                                'This Google calendar uses {calendarZone}; your availability uses {scheduleZone}. Bookings land at the same moment; Google Calendar usually shows them in {calendarZone} time.',
-                                {
-                                  calendarZone: zoneName(calendar.timeZone),
-                                  scheduleZone: zoneName(state.data.defaultScheduleZone),
-                                },
+                                calendar.writebackStatus === 'failed'
+                                  ? 'A booking copy needs attention.'
+                                  : calendar.writebackStatus === 'retrying'
+                                    ? 'Hourmere will retry syncing a booking copy.'
+                                    : 'A booking copy has a pending change.',
                               )}{' '}
-                              <Link to={PATHS.availability}>
-                                {t('Review availability time zone')}
-                              </Link>
+                              {calendar.writebackError &&
+                                Object.hasOwn(writebackMessages, calendar.writebackError) &&
+                                t(writebackMessages[calendar.writebackError])}
                             </p>
                           )}
-                        <div
-                          aria-live="polite"
-                          aria-atomic="true"
-                          role={pending === `sync:${calendar.id}` ? 'status' : undefined}
-                        >
-                          {pending === `sync:${calendar.id}`
-                            ? t('Synchronizing busy times…')
-                            : null}
-                        </div>
-                        {(connection.syncAuthorized ||
-                          calendar.checkConflicts ||
-                          state.data.destinationCalendarId === calendar.id) && (
-                          <fieldset
-                            className="form-fieldset calendar-controls"
-                            aria-labelledby={`calendar-${calendar.id}`}
-                            aria-busy={pending === `sync:${calendar.id}` || undefined}
-                            disabled={pending !== null}
-                          >
-                            <label className="checkbox">
-                              <input
-                                type="checkbox"
-                                checked={calendar.checkConflicts}
-                                disabled={
-                                  pending !== null ||
-                                  (!calendar.checkConflicts &&
-                                    (calendar.accessRole === 'freeBusyReader' ||
-                                      calendar.available === false ||
-                                      connection.status !== 'active' ||
-                                      (connection.provider === 'microsoft' && reconnect) ||
-                                      !providerEnabled ||
-                                      !connection.syncAuthorized))
-                                }
-                                onChange={(event) =>
-                                  calendarAction(calendar.id, 'toggle', event.target.checked)
-                                }
-                              />
-                              {t('Check this calendar for conflicts')}
-                            </label>
-                            {calendar.syncError === 'calendar_removed' ? (
-                              <p>
+                          {connection.provider === 'google' &&
+                            calendar.accessRole === 'owner' &&
+                            state.data.destinationCalendarId === calendar.id &&
+                            calendar.timeZone &&
+                            state.data.defaultScheduleZone &&
+                            zoneName(calendar.timeZone) !==
+                              zoneName(state.data.defaultScheduleZone) && (
+                              <p className="alert alert-info">
                                 {t(
-                                  removedCalendarMessage(
-                                    connection.provider,
-                                    calendar.checkConflicts,
-                                  ),
-                                )}
+                                  'This Google calendar uses {calendarZone}; your availability uses {scheduleZone}. Bookings land at the same moment; Google Calendar usually shows them in {calendarZone} time.',
+                                  {
+                                    calendarZone: zoneName(calendar.timeZone),
+                                    scheduleZone: zoneName(state.data.defaultScheduleZone),
+                                  },
+                                )}{' '}
+                                <Link to={PATHS.availability}>
+                                  {t('Review availability time zone')}
+                                </Link>
                               </p>
-                            ) : (
-                              calendar.checkConflicts && (
-                                <>
-                                  <p>
-                                    {connection.provider === 'microsoft' &&
-                                    !reconnect &&
-                                    calendar.syncError === 'permissions_missing'
-                                      ? t(
-                                          'Microsoft denied access to this calendar. Booking times stay unavailable until access is restored.',
-                                        )
-                                      : calendar.syncError || calendar.available === false
+                            )}
+                          <div
+                            aria-live="polite"
+                            aria-atomic="true"
+                            role={pending === `sync:${calendar.id}` ? 'status' : undefined}
+                          >
+                            {pending === `sync:${calendar.id}`
+                              ? t('Synchronizing busy times…')
+                              : null}
+                          </div>
+                          {(connection.syncAuthorized ||
+                            calendar.checkConflicts ||
+                            state.data.destinationCalendarId === calendar.id) && (
+                            <fieldset
+                              className="form-fieldset calendar-controls"
+                              aria-labelledby={`calendar-${calendar.id}`}
+                              aria-busy={pending === `sync:${calendar.id}` || undefined}
+                              disabled={pending !== null}
+                            >
+                              <label className="checkbox">
+                                <input
+                                  type="checkbox"
+                                  checked={calendar.checkConflicts}
+                                  disabled={
+                                    pending !== null ||
+                                    (!calendar.checkConflicts &&
+                                      (calendar.accessRole === 'freeBusyReader' ||
+                                        calendar.available === false ||
+                                        connection.status !== 'active' ||
+                                        (connection.provider === 'microsoft' && reconnect) ||
+                                        !providerEnabled ||
+                                        !connection.syncAuthorized))
+                                  }
+                                  onChange={(event) =>
+                                    calendarAction(calendar.id, 'toggle', event.target.checked)
+                                  }
+                                />
+                                {t('Check this calendar for conflicts')}
+                              </label>
+                              {calendar.syncError === 'calendar_removed' ? (
+                                <p>
+                                  {t(
+                                    removedCalendarMessage(
+                                      connection.provider,
+                                      calendar.checkConflicts,
+                                    ),
+                                  )}
+                                </p>
+                              ) : (
+                                calendar.checkConflicts && (
+                                  <>
+                                    <p>
+                                      {connection.provider === 'microsoft' &&
+                                      !reconnect &&
+                                      calendar.syncError === 'permissions_missing'
                                         ? t(
-                                            'Synchronization failed. Booking times stay unavailable until synchronization recovers.',
+                                            'Microsoft denied access to this calendar. Booking times stay unavailable until access is restored.',
                                           )
-                                        : calendar.lastSyncedAt
-                                          ? t('Last synchronized: {0}', {
-                                              '0': syncTimestamp.format(
-                                                new Date(calendar.lastSyncedAt),
-                                              ),
-                                            })
-                                          : t(
-                                              'Synchronization is not ready yet. Booking times stay unavailable until it completes.',
-                                            )}
-                                  </p>
-                                  <button
-                                    type="button"
-                                    className="button button-small"
-                                    disabled={
-                                      connection.status !== 'active' ||
+                                        : calendar.syncError || calendar.available === false
+                                          ? t(
+                                              'Synchronization failed. Booking times stay unavailable until synchronization recovers.',
+                                            )
+                                          : calendar.lastSyncedAt
+                                            ? t('Last synchronized: {0}', {
+                                                '0': syncTimestamp.format(
+                                                  new Date(calendar.lastSyncedAt),
+                                                ),
+                                              })
+                                            : t(
+                                                'Synchronization is not ready yet. Booking times stay unavailable until it completes.',
+                                              )}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      className="button button-small"
+                                      disabled={
+                                        connection.status !== 'active' ||
+                                        calendar.available === false ||
+                                        !providerEnabled ||
+                                        !connection.syncAuthorized ||
+                                        reconnect ||
+                                        (connection.lastError === 'permissions_missing' &&
+                                          calendar.syncError === 'permissions_missing')
+                                      }
+                                      onClick={() => calendarAction(calendar.id, 'sync')}
+                                    >
+                                      {calendar.syncError || calendar.available === false
+                                        ? t('Retry synchronization')
+                                        : t('Sync now')}
+                                    </button>
+                                  </>
+                                )
+                              )}
+                              {(state.data.destinationCalendarId === calendar.id ||
+                                (writableCalendar(connection.provider, calendar) &&
+                                  (connection.provider !== 'microsoft' || writeCapable))) && (
+                                <button
+                                  type="button"
+                                  className="button button-small"
+                                  aria-describedby={
+                                    state.data.hasProfile ||
+                                    state.data.destinationCalendarId === calendar.id
+                                      ? undefined
+                                      : 'calendar-profile-hint'
+                                  }
+                                  disabled={
+                                    state.data.destinationCalendarId !== calendar.id &&
+                                    (!state.data.hasProfile ||
                                       calendar.available === false ||
+                                      connection.status !== 'active' ||
                                       !providerEnabled ||
-                                      !connection.syncAuthorized ||
-                                      reconnect ||
-                                      (connection.lastError === 'permissions_missing' &&
-                                        calendar.syncError === 'permissions_missing')
-                                    }
-                                    onClick={() => calendarAction(calendar.id, 'sync')}
-                                  >
-                                    {calendar.syncError || calendar.available === false
-                                      ? t('Retry synchronization')
-                                      : t('Sync now')}
-                                  </button>
-                                </>
-                              )
-                            )}
-                            {(state.data.destinationCalendarId === calendar.id ||
-                              (writableCalendar(connection.provider, calendar) &&
-                                (connection.provider !== 'microsoft' || writeCapable))) && (
-                              <button
-                                type="button"
-                                className="button button-small"
-                                aria-describedby={
-                                  state.data.hasProfile ||
-                                  state.data.destinationCalendarId === calendar.id
-                                    ? undefined
-                                    : 'calendar-profile-hint'
-                                }
-                                disabled={
-                                  state.data.destinationCalendarId !== calendar.id &&
-                                  (!state.data.hasProfile ||
-                                    calendar.available === false ||
-                                    connection.status !== 'active' ||
-                                    !providerEnabled ||
-                                    !writeCapable ||
-                                    (connection.provider === 'microsoft' && reconnect))
-                                }
-                                onClick={() =>
-                                  calendarAction(
-                                    calendar.id,
-                                    'destination',
-                                    state.data.destinationCalendarId === calendar.id,
-                                  )
-                                }
-                              >
-                                {state.data.destinationCalendarId === calendar.id
-                                  ? t('Stop writing bookings here')
-                                  : t('Write new bookings here')}
-                              </button>
-                            )}
-                          </fieldset>
-                        )}
+                                      !writeCapable ||
+                                      (connection.provider === 'microsoft' && reconnect))
+                                  }
+                                  onClick={() =>
+                                    calendarAction(
+                                      calendar.id,
+                                      'destination',
+                                      state.data.destinationCalendarId === calendar.id,
+                                    )
+                                  }
+                                >
+                                  {state.data.destinationCalendarId === calendar.id
+                                    ? t('Stop writing bookings here')
+                                    : t('Write new bookings here')}
+                                </button>
+                              )}
+                            </fieldset>
+                          )}
+                        </div>
                       </li>
                     ))}
                   </ul>

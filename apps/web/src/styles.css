@@ -1455,37 +1455,20 @@ input[readonly] {
 }
 
 /* Record names read as text; the underline appears when a pointer or the keyboard reaches them. */
-:where(.table) th[scope="row"] a,
-.card-title a,
-.schedule-title-link {
+.card-title a {
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
 }
 
-:where(.table) th[scope="row"] a:focus-visible,
-.card-title a:focus-visible,
-.schedule-title-link:focus-visible {
+.card-title a:focus-visible {
   text-decoration: underline;
 }
 
 @media (hover: hover) {
-  :where(.table) th[scope="row"] a:hover,
-  .card-title a:hover,
-  .schedule-title-link:hover {
+  .card-title a:hover {
     text-decoration: underline;
   }
-}
-
-/* A 1% width in auto layout is "as narrow as the content allows". */
-.table .fit {
-  width: 1%;
-}
-
-.table .actions {
-  width: 1%;
-  white-space: nowrap;
-  text-align: right;
 }
 
 .confirm {
@@ -1508,11 +1491,6 @@ input[readonly] {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-2);
-}
-
-/* Inside a one-line action cell, the confirmation sentence still wraps. */
-.table .confirm {
-  white-space: normal;
 }
 
 .event-checks {
@@ -1582,11 +1560,19 @@ input[readonly] {
   hyphens: auto;
 }
 
-/* The activity table's four short columns need less padding to fit between 400 and 480px. */
-@container data-table (min-width: 400px) and (not (min-width: 480px)) {
+/* The activity table's five short columns need less padding on a tablet and a large phone. */
+@container data-table (min-width: 400px) and (not (min-width: 640px)) {
   .table-analytics th,
   .table-analytics td {
-    padding-inline: var(--space-2);
+    padding: var(--space-2) 6px;
+    font-size: var(--text-xs);
+  }
+}
+
+/* Beside the sidebar of a tablet every heading's longest word fits, so none is broken. */
+@container data-table (min-width: 480px) {
+  .table-analytics thead th {
+    overflow-wrap: break-word;
   }
 }
 
@@ -1644,120 +1630,9 @@ input[readonly] {
     content: attr(data-label);
   }
 
-  .table :is(.fit, .actions) {
-    width: auto;
-  }
-
   .table th[scope="row"] {
     order: -1;
     font-size: var(--text-md);
-  }
-
-  .table .actions,
-  .confirm,
-  .confirm-buttons {
-    justify-content: flex-start;
-    justify-items: start;
-    margin-left: 0;
-    text-align: left;
-  }
-
-  .table .actions {
-    padding-top: var(--space-2);
-  }
-
-  .table .badge {
-    margin: 0;
-  }
-
-  .table .confirm {
-    min-width: 0;
-    max-width: 100%;
-  }
-}
-
-/* Keep table mode at the current shell’s 896px maximum content width. */
-@container data-table (min-width: 400px) and (not (min-width: 880px)) {
-  /* Hidden headers retain semantics without overflowing their clipped box. */
-  .table-audit-log thead th {
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .table-audit-log thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
-  .table-audit-log,
-  .table-audit-log tbody,
-  .table-audit-log tr,
-  .table-audit-log th,
-  .table-audit-log td {
-    display: block;
-  }
-
-  .table-audit-log tbody tr {
-    display: flex;
-    flex-direction: column;
-    padding: var(--space-3) 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .table-audit-log tbody tr:last-child {
-    border-bottom: 0;
-  }
-
-  .table-audit-log th,
-  .table-audit-log td {
-    padding: var(--space-1) var(--space-4);
-    border: 0;
-  }
-
-  .table-audit-log td[data-label] {
-    display: grid;
-    grid-template-columns: 6.5rem minmax(0, 1fr);
-    gap: var(--space-3);
-  }
-
-  .table-audit-log td[data-label]::before {
-    color: var(--muted);
-    white-space: normal;
-    content: attr(data-label);
-  }
-
-  .table-audit-log :is(.fit, .actions) {
-    width: auto;
-  }
-
-  .table-audit-log th[scope="row"] {
-    order: -1;
-    font-size: var(--text-md);
-  }
-
-  .table-audit-log .actions,
-  .table-audit-log .confirm,
-  .table-audit-log .confirm-buttons {
-    justify-content: flex-start;
-    justify-items: start;
-    margin-left: 0;
-    text-align: left;
-  }
-
-  .table-audit-log .actions {
-    padding-top: var(--space-2);
-  }
-
-  .table-audit-log .badge {
-    margin: 0;
-  }
-
-  .table-audit-log .confirm {
-    min-width: 0;
-    max-width: 100%;
   }
 }
 
@@ -1794,8 +1669,9 @@ input[readonly] {
  * `row-select` before `row-body` holds a checkbox, or its room where a row has none. `row-more`
  * after `row-actions` is a full-width line below the row, for lists and messages. `row-stack` on
  * the row moves its actions below the text in a narrow list, for actions that are words rather
- * than icons. `row-spread` puts the actions beside the name alone and gives the details the
- * whole row, for records with many details.
+ * than icons; `row-stack-wide` does so on a tablet too. `row-spread` puts the actions beside the name alone and gives the details the
+ * whole row, for records with many details. `row-long` lets one detail of a `row-meta-wrap` line
+ * wrap, for a sentence that must be read whole.
  *
  * The name and the path extend their targets over the row's own padding, away from each other.
  * To a finger, the name answers over the whole text side of the row, except where another link or
@@ -2090,8 +1966,27 @@ button.row-name {
   max-width: 100%;
 }
 
+/* Clipping lifts the line above the name's target, which has to reach over it. */
+@media (pointer: coarse) {
+  .row-body:has(> .row-meta-wrap) .row-name::after {
+    z-index: 1;
+  }
+}
+
 .row-meta-wrap > :first-child {
   padding-inline-start: 1rem;
+}
+
+/* A detail in sentences wraps, and its further lines start where the first one does. */
+.row-meta-wrap > .row-long {
+  padding-inline-start: 1rem;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.row-meta-wrap > * + .row-long::before {
+  margin-inline-start: -1rem;
 }
 
 .row-select {
@@ -2102,6 +1997,7 @@ button.row-name {
 
 .row:has(> .row-more) {
   flex-wrap: wrap;
+  row-gap: var(--space-1);
 }
 
 .row-more {
@@ -2116,6 +2012,13 @@ button.row-name {
 
 .row-more > .alert {
   margin-block: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+/* Text that ends a row keeps clear of the edge; controls bring their own room. */
+.row > .row-body:last-child {
+  padding-inline-end: var(--space-3);
 }
 
 /* A name that opens nothing takes no part in the row's target. */
@@ -2154,7 +2057,7 @@ span.row-name::after {
 @container row-list (min-width: 520px) {
   .row-spread {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(min(11rem, 35%), 1fr) minmax(0, auto);
     gap: 0 var(--space-3);
   }
 
@@ -2163,23 +2066,19 @@ span.row-name::after {
   }
 
   .row-spread > .row-actions {
+    flex-wrap: wrap;
     grid-area: 1 / 2;
+    justify-content: flex-end;
+    gap: var(--space-1) 0;
   }
 
-  .row-spread > .row-body > :not(.row-title) {
+  .row-spread > .row-body > :not(.row-title),
+  .row-spread > .row-more {
     grid-column: 1 / -1;
   }
 
   .row-spread:has(> .row-actions > .confirm) > .row-actions {
-    display: contents;
-  }
-
-  .row-spread > .row-actions > .button {
-    grid-area: 1 / 2;
-  }
-
-  .row-spread > .row-actions > .confirm {
-    grid-column: 1 / -1;
+    grid-area: auto / 1 / auto / -1;
     margin-block-start: var(--space-2);
   }
 }
@@ -2191,6 +2090,10 @@ span.row-name::after {
   }
 
   .row-stack > .row-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2) 0;
     margin-inline-start: auto;
   }
 
@@ -2205,8 +2108,37 @@ span.row-name::after {
   .row-stack > .row-select ~ .row-more {
     padding-inline-start: calc(24px + var(--space-2));
   }
+
+  .row-stack > .row-body {
+    padding-inline-end: var(--space-2);
+  }
+}
+
+/* The same for three or four long actions, which leave a tablet no room either. */
+@container row-list not (min-width: 760px) {
+  .row-stack-wide {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .row-stack-wide > .row-body {
+    display: block;
+    flex-basis: calc(100% - var(--space-2));
+  }
+
+  .row-stack-wide > .row-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2) 0;
+    margin-inline-start: auto;
+  }
 }
 /* ===== End of compact list rows ===== */
+
+.conference-accounts + p {
+  margin-block-start: var(--space-4);
+}
 
 /* Bookings in the host's and the team's lists */
 
@@ -2569,24 +2501,20 @@ input[type="checkbox"].switch::after {
   margin-top: 0;
 }
 
+/* The account's card is the frame of its calendars, so their list draws none of its own. */
 .calendar-list {
-  display: grid;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  border: 0;
+  border-radius: 0;
+  background: none;
 }
 
 .calendar-item {
-  min-width: 0;
+  padding-inline: 0;
   overflow-wrap: anywhere;
 }
 
-.calendar-item + .calendar-item {
-  padding-top: var(--space-4);
-  border-top-width: 1px;
-  border-top-style: solid;
-  border-top-color: var(--border);
+.calendar-item .row-name {
+  font-size: var(--text-md);
 }
 
 .calendar-account-heading {
@@ -2612,8 +2540,7 @@ input[type="checkbox"].switch::after {
   white-space: normal;
 }
 
-.calendar-account-summary,
-.calendar-purpose {
+.calendar-account-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
@@ -2621,24 +2548,22 @@ input[type="checkbox"].switch::after {
   overflow-wrap: anywhere;
 }
 
-.calendar-account-summary > div,
-.calendar-purpose > div {
+.calendar-account-summary > div {
   min-width: 0;
 }
 
-.calendar-account-summary dt,
-.calendar-purpose dt {
+.calendar-account-summary dt {
   color: var(--muted);
   font-size: var(--text-sm);
 }
 
-.calendar-account-summary dd,
-.calendar-purpose dd {
+.calendar-account-summary dd {
   margin: 0;
 }
 
-.calendar-purpose {
-  margin-top: var(--space-3);
+.calendar-purpose dd {
+  display: inline;
+  margin: 0;
 }
 
 .calendar-unavailable {
@@ -2650,18 +2575,20 @@ input[type="checkbox"].switch::after {
   .calendar-account-summary {
     grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
   }
-
-  .calendar-purpose {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 .calendar-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/* What synchronization says fills the line, and the buttons follow at its end. */
+.calendar-controls > p {
+  flex: 1 1 12rem;
+  color: var(--muted);
+  font-size: var(--text-xs);
 }
 
 .calendar-controls .button {
@@ -3133,13 +3060,6 @@ input[type="checkbox"].switch::after {
   margin: 0;
 }
 
-.schedule-title-link {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 44px;
-  overflow-wrap: anywhere;
-}
-
 .card-actions {
   display: flex;
   flex-wrap: wrap;
@@ -3525,11 +3445,6 @@ input[aria-invalid="true"] {
   }
 }
 
-.conference-account {
-  max-width: none;
-  overflow-wrap: anywhere;
-}
-
 /* Booking activity */
 .analytics-page .language-picker {
   min-width: 0;
@@ -3578,11 +3493,66 @@ input[aria-invalid="true"] {
   margin: 0;
 }
 
-/* Headers and short labels set the column minimums. Detail values break anywhere, like the
-   IDs, so their column needs a minimum of its own to stay readable. */
+.audit-cell {
+  justify-items: stretch;
+}
+
+/* A quiet button starts where the text around it does. */
+.audit-cell > .button {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+
+.table-audit-log code {
+  font-size: var(--text-xs);
+}
+
+/* Takes the width its column has without asking for more. */
+.audit-id {
+  display: block;
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-labelled-id {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+  white-space: nowrap;
+}
+
+.audit-labelled-id > .audit-id {
+  flex: 1 1 4rem;
+  min-width: 4rem;
+}
+
+/*
+ * Six columns need 880px. Below that an event takes two or three lines: when and by whom, then
+ * what was done to what and with which access. The details follow only when there are any.
+ */
 @container data-table (min-width: 880px) {
   .table-audit-log thead th {
+    padding-inline: var(--space-2);
     white-space: nowrap;
+  }
+
+  .table-audit-log :is(td, th[scope="row"]) {
+    padding-inline: var(--space-2);
+    font-size: var(--text-xs);
+  }
+
+  /* A date never splits; small text leaves room for it. */
+  .table-audit-log th[scope="row"] {
+    white-space: nowrap;
+  }
+
+  /* Neither shortened IDs nor details hold a column open, so theirs get a minimum. */
+  .table-audit-log thead th:nth-child(5) {
+    width: 24%;
+    min-width: 8rem;
   }
 
   .table-audit-log thead th:nth-child(6) {
@@ -3590,11 +3560,135 @@ input[aria-invalid="true"] {
   }
 }
 
-/* The narrow caption rule would stretch this hidden caption past the page's edge. */
-@container data-table not (min-width: 640px) {
+@container data-table not (min-width: 880px) {
+  .table-audit-log thead,
   .table-audit-log caption {
+    position: absolute;
     width: 1px;
+    height: 1px;
     padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table-audit-log,
+  .table-audit-log tbody {
+    display: block;
+  }
+
+  .table-audit-log tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px var(--space-3);
+    align-items: baseline;
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .table-audit-log tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table-audit-log th[scope="row"],
+  .table-audit-log td,
+  .table-audit-log td[data-label] {
+    display: block;
+    order: 0;
+    padding: 0;
+    border: 0;
+    font-size: var(--text-xs);
+  }
+
+  .table-audit-log th[scope="row"] {
+    font-size: var(--text-sm);
+  }
+
+  .table-audit-log th[scope="row"],
+  .table-audit-log td:nth-child(3),
+  .table-audit-log td:nth-child(6) {
+    grid-column: 1 / -1;
+  }
+
+  .table-audit-log td:nth-child(3) {
+    order: -1;
+  }
+
+  .table-audit-log th[scope="row"] {
+    order: -2;
+  }
+
+  /* The place of a value tells what it is; its name is still read aloud. */
+  .table-audit-log td[data-label]::before {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    content: attr(data-label);
+  }
+
+  .table-audit-log td:nth-child(3) .audit-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-2);
+  }
+
+  .table-audit-log td:nth-child(3) .button {
+    margin-inline: auto calc(-1 * var(--space-2));
+  }
+
+  .table-audit-log td:nth-child(3) .audit-id {
+    flex: 1 1 5rem;
+    width: auto;
+    min-width: 5rem;
+  }
+
+  /* What was done, to what, with which access, and the details last. */
+  .table-audit-log td:nth-child(5) {
+    order: 1;
+  }
+
+  .table-audit-log td:nth-child(4) {
+    order: 2;
+  }
+
+  .table-audit-log td:nth-child(6) {
+    order: 3;
+  }
+
+  .table-audit-log .audit-cell {
+    gap: 0;
+  }
+
+  .table-audit-log td:has(.audit-no-details) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table-audit-log .audit-details > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    color: var(--muted);
+  }
+}
+
+@container data-table (min-width: 520px) and (not (min-width: 880px)) {
+  .table-audit-log tbody tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .table-audit-log th[scope="row"] {
+    grid-column: 1;
+  }
+
+  .table-audit-log td:nth-child(3) {
+    grid-column: 2 / -1;
   }
 }
 

@@ -360,22 +360,43 @@ export function ConnectedAppsPage() {
       {connections.status === 'ready' &&
         connections.data !== 'disabled' &&
         (connections.data.data.length ? (
-          <ul className="card-list">
+          <ul
+            className="row-list"
+            // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+            role="list"
+            aria-label={t('Connected apps')}
+          >
             {connections.data.data.map((c) => (
-              <li key={c.id} className="panel stack">
-                <h2 data-l10n-value="name">{c.clientName}</h2>
-                <p data-l10n-value="name">{c.organizationName}</p>
-                <p className="muted" data-l10n-value="identifier">
-                  <BreakableText>{c.clientId}</BreakableText>
-                </p>
-                <button
-                  type="button"
-                  className="button button-quiet-danger"
-                  disabled={busy !== null}
-                  onClick={() => revoke(c.id)}
-                >
-                  {busy === c.id ? t('Revoking…') : t('Revoke access')}
-                </button>
+              <li key={c.id} className="row row-stack">
+                <div className="row-body">
+                  <div className="row-title">
+                    <span
+                      id={`connected-app-${c.id}`}
+                      className="row-name user-content"
+                      data-l10n-value="name"
+                    >
+                      {c.clientName}
+                    </span>
+                  </div>
+                  <div className="row-meta row-meta-wrap">
+                    <span data-l10n-value="name">{c.organizationName}</span>
+                    <span className="row-long" data-l10n-value="identifier">
+                      <BreakableText>{c.clientId}</BreakableText>
+                    </span>
+                  </div>
+                </div>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    id={`connected-app-${c.id}-revoke`}
+                    aria-labelledby={`connected-app-${c.id}-revoke connected-app-${c.id}`}
+                    className="button button-small button-quiet-danger"
+                    disabled={busy !== null}
+                    onClick={() => revoke(c.id)}
+                  >
+                    {busy === c.id ? t('Revoking…') : t('Revoke access')}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

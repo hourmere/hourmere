@@ -628,7 +628,7 @@ describe('when the account or organization changes elsewhere', () => {
         }),
     })
     renderApp('/app/api-keys')
-    await screen.findByRole('cell', { name: 'hm_Ada…' })
+    await screen.findByText('hm_Ada…')
     await userEvent.type(screen.getByLabelText('Name'), 'Ada agent')
     await userEvent.click(screen.getByRole('button', { name: 'Create key' }))
     await screen.findByRole('region', { name: /Copy your new key/ })

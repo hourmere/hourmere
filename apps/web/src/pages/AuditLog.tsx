@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useId, useState } from 'react'
+import { type FormEvent, Fragment, useCallback, useId, useState } from 'react'
 import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
@@ -645,7 +645,32 @@ function EventResults({
   )
 }
 
+/** An identifier stays on one line; what does not fit is in its title, and copying takes it all. */
 function Id({ children }: { children: string }) {
+  return (
+    <code className="audit-id" title={children}>
+      {children}
+    </code>
+  )
+}
+
+/** The name of an action, a kind or a field: it may break after its dots and underscores only. */
+function Name({ children }: { children: string }) {
+  return (
+    <code>
+      {children.split(/(?<=[._])/u).map((part, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: ordered fragments of one immutable string
+        <Fragment key={index}>
+          {index > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </code>
+  )
+}
+
+/** Details can hold anything, so they may break anywhere. */
+function Value({ children }: { children: string }) {
   return (
     <code className="user-content">
       <BreakableText>{children}</BreakableText>
@@ -680,7 +705,7 @@ function EventRow({
       </th>
       <td data-label={t('Action')}>
         <div className="table-value">
-          <Id>{event.action}</Id>
+          <Name>{event.action}</Name>
         </div>
       </td>
       <td data-label={t('Actor')}>
@@ -692,7 +717,7 @@ function EventRow({
               {isActorType(actor.type) ? (
                 <span className="nowrap">{t(ACTOR_TYPES[actor.type])}</span>
               ) : (
-                <Id>{actor.type}</Id>
+                <Name>{actor.type}</Name>
               )}
               {actor.id && <Id>{actor.id}</Id>}
             </>
@@ -700,7 +725,7 @@ function EventRow({
           {actor.id && isActorType(actor.type) && (
             <button
               type="button"
-              className="button button-small"
+              className="button button-small button-quiet"
               onClick={() => actor.id && onActor(actor.type, actor.id)}
             >
               {t('Show only this actor')}
@@ -713,20 +738,20 @@ function EventRow({
           {Object.hasOwn(CREDENTIAL_TYPES, credential.type) ? (
             <span className="nowrap">{t(CREDENTIAL_TYPES[credential.type] as MessageKey)}</span>
           ) : (
-            <Id>{credential.type}</Id>
+            <Name>{credential.type}</Name>
           )}
           {credential.apiKeyId && (
-            <span>
+            <span className="audit-labelled-id">
               {t('Key:')} <Id>{credential.apiKeyId}</Id>
             </span>
           )}
           {credential.apiKeyScope && (
             <span>
-              {t('Scope:')} <Id>{credential.apiKeyScope}</Id>
+              {t('Scope:')} <Name>{credential.apiKeyScope}</Name>
             </span>
           )}
           {credential.oauthClientId && (
-            <span>
+            <span className="audit-labelled-id">
               {t('Client:')} <Id>{credential.oauthClientId}</Id>
             </span>
           )}
@@ -734,23 +759,23 @@ function EventRow({
       </td>
       <td data-label={t('Target')}>
         <div className="table-value audit-cell">
-          <Id>{target.type}</Id>
+          <Name>{target.type}</Name>
           {target.id && <Id>{target.id}</Id>}
         </div>
       </td>
       <td data-label={t('Details')}>
         <div className="table-value">
           {details.length === 0 ? (
-            <span className="hint nowrap">{t('None')}</span>
+            <span className="hint nowrap audit-no-details">{t('None')}</span>
           ) : (
             <dl className="audit-details">
               {details.map(([key, value]) => (
                 <div key={key}>
                   <dt>
-                    <Id>{key}</Id>
+                    <Value>{key}</Value>
                   </dt>
                   <dd>
-                    <Id>{detailValue(value)}</Id>
+                    <Value>{detailValue(value)}</Value>
                   </dd>
                 </div>
               ))}

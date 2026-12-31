@@ -265,8 +265,27 @@ test('audit log headers and short values never wrap per character', async ({ pag
           credentials: [
             ...element.querySelectorAll('tbody td:nth-child(4) .audit-cell > span:first-child'),
           ].map(lines),
-          details: [...element.querySelectorAll('tbody td:nth-child(6)')].map(
-            (cell) => cell.getBoundingClientRect().width,
+          details: [...element.querySelectorAll('tbody td:nth-child(6)')]
+            .filter((cell) => !stacked || cell.querySelector('.audit-details'))
+            .map((cell) => cell.getBoundingClientRect().width),
+          ids: [...element.querySelectorAll('.audit-id')].map(lines),
+          untitled: [...element.querySelectorAll('.audit-id')].filter(
+            (code) => code.getAttribute('title') !== code.textContent,
+          ).length,
+          // The lines of an action, which may only end where one of its words does.
+          split: [...element.querySelectorAll('tbody td:nth-child(2) code')]
+            .flatMap((code) =>
+              [...code.childNodes].filter((node) => {
+                const range = document.createRange()
+                range.selectNodeContents(node)
+                return node.nodeType === Node.TEXT_NODE && range.getClientRects().length > 1
+              }),
+            )
+            .map((node) => node.textContent),
+          tallest: Math.max(
+            ...[...element.querySelectorAll('tbody tr')].map(
+              (row) => row.getBoundingClientRect().height,
+            ),
           ),
         }
       })
@@ -278,7 +297,19 @@ test('audit log headers and short values never wrap per character', async ({ pag
         cells.credentials.every((count) => count === 1),
         `${label}: credentials ${cells.credentials}`,
       ).toBe(true)
-      expect(Math.min(...cells.details), `${label}: details width`).toBeGreaterThanOrEqual(80)
+      for (const detail of cells.details)
+        expect(detail, `${label}: details width`).toBeGreaterThanOrEqual(80)
+      expect(cells.stacked, `${label}: a table only with room for its columns`).toBe(width < 1152)
+      expect(
+        cells.ids.every((count) => count === 1),
+        `${label}: identifiers ${cells.ids}`,
+      ).toBe(true)
+      expect(cells.untitled, `${label}: shortened identifiers without the whole value`).toBe(0)
+      expect(cells.split, `${label}: words split`).toEqual([])
+      if (cells.stacked)
+        expect(cells.tallest, `${label}: event height`).toBeLessThan(
+          (withApiKey ? 290 : 190) + (wideText ? 60 : 0),
+        )
       await expectNoSidewaysScroll(page, label)
     }
   }

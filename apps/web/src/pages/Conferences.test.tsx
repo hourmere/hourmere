@@ -104,7 +104,7 @@ describe('separate conference accounts page', () => {
       'GET /api/v1/conference-connections': () => json(200, list()),
     })
     renderApp('/app/conferences?zoom=connected')
-    const heading = await screen.findByRole('heading', { name: 'Settings', level: 2 })
+    const heading = await screen.findByText('Settings', { selector: '.row-name' })
     expect(screen.getByText('Zoom account connected.').getAttribute('role')).toBe('status')
     expect(screen.getByText('Zoom account connected.').classList.contains('alert-success')).toBe(
       true,
@@ -115,12 +115,11 @@ describe('separate conference accounts page', () => {
         .closest('.page-intro')
         ?.querySelector('.lede'),
     ).not.toBeNull()
-    expect(heading.closest('article')?.classList.contains('panel')).toBe(true)
-    expect(heading.closest('article')?.classList.contains('card')).toBe(false)
+    expect(heading.closest('.row-list')?.getAttribute('aria-label')).toBe('Conference accounts')
     expect(screen.getByText('zoom@example.com').querySelectorAll('wbr')).toHaveLength(2)
     await selectAdminLanguage(user, 'zh-CN')
     expect(await screen.findByRole('heading', { name: '会议账号', level: 1 })).toBeDefined()
-    expect(screen.getByRole('heading', { name: 'Settings', level: 2 })).toBe(heading)
+    expect(screen.getByText('Settings', { selector: '.row-name' })).toBe(heading)
     expect(screen.getByText('Zoom 账号已连接。').getAttribute('role')).toBe('status')
     expect(screen.getByText('zoom@example.com')).toBeDefined()
     expect(requests.to('GET /api/v1/conference-connections')).toHaveLength(1)
@@ -133,7 +132,7 @@ describe('separate conference accounts page', () => {
       'GET /api/v1/conference-connections': () => json(200, list()),
     })
     renderApp('/app/conferences?zoom=busy')
-    await screen.findByRole('heading', { name: 'Settings', level: 2 })
+    await screen.findByText('Settings', { selector: '.row-name' })
     expect(
       screen
         .queryByText('Zoom account operations are busy. Try again shortly.')
@@ -180,7 +179,7 @@ describe('separate conference accounts page', () => {
     renderApp('/app/conferences')
     await user.click(await screen.findByRole('button', { name: 'Connect Zoom' }))
     expect(goTo).toHaveBeenCalledWith(authUrl)
-    await user.click(screen.getByRole('button', { name: 'Reconnect Zoom' }))
+    await user.click(screen.getByRole('button', { name: 'Reconnect Zoom Settings' }))
     expect(requests.to('POST /api/v1/conference-connections/zoom/authorize')[0]?.body).toEqual({})
     expect(
       requests.to(`POST /api/v1/conference-connections/${account.id}/reconnect`)[0]?.body,
@@ -215,7 +214,7 @@ describe('separate conference accounts page', () => {
           json(200, { authorizationUrl: authUrl }),
       })
     renderApp('/app/conferences?zoom=mode_conflict')
-    const heading = await screen.findByRole('heading', { name: 'Settings', level: 2 })
+    const heading = await screen.findByText('Settings', { selector: '.row-name' })
     expect(
       screen
         .getByText(
@@ -223,22 +222,22 @@ describe('separate conference accounts page', () => {
         )
         .getAttribute('role'),
     ).toBe('status')
-    const article = heading.closest('article') as HTMLElement
-    await user.click(within(article).getByRole('button', { name: 'Authorize Zoom meetings' }))
+    const row = heading.closest('li') as HTMLElement
+    await user.click(within(row).getByRole('button', { name: 'Authorize Zoom meetings Settings' }))
     expect(
       requests.to(`POST /api/v1/conference-connections/${account.id}/authorize-meetings`)[0]?.body,
     ).toEqual({})
     expect(requests.to('POST /api/v1/conference-connections/zoom/authorize')).toHaveLength(0)
     await user.click(
-      screen.getAllByRole('button', { name: 'Authorize Zoom meetings' })[0] as HTMLElement,
+      screen.getAllByRole('button', { name: /^Authorize Zoom meetings/ })[0] as HTMLElement,
     )
     expect(
       requests.to('POST /api/v1/conference-connections/zoom/authorize-meetings')[0]?.body,
     ).toEqual({})
     await selectAdminLanguage(user, 'zh-CN')
-    expect(screen.getByRole('heading', { name: 'Settings', level: 2 })).toBe(heading)
+    expect(screen.getByText('Settings', { selector: '.row-name' })).toBe(heading)
     expect(screen.getByText('仅身份访问')).toBeDefined()
-    expect(screen.getAllByRole('button', { name: '授权 Zoom 会议' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: /^授权 Zoom 会议/ })).toHaveLength(2)
   })
   it('shows saved stronger mode even when new authorization is disabled, without an automatic grant', async () => {
     const requests = fakeApi({
@@ -248,10 +247,10 @@ describe('separate conference accounts page', () => {
     })
     renderApp('/app/conferences')
     expect(await screen.findByText('Meeting permissions')).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Authorize Zoom meetings' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Reconnect Zoom' }).hasAttribute('disabled')).toBe(
-      false,
-    )
+    expect(screen.queryByRole('button', { name: /^Authorize Zoom meetings/ })).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Reconnect Zoom Settings' }).hasAttribute('disabled'),
+    ).toBe(false)
     expect(requests.calls.filter((call) => call.method === 'POST')).toHaveLength(0)
   })
   it('does not navigate after leaving while authorization is pending', async () => {
@@ -288,16 +287,16 @@ describe('separate conference accounts page', () => {
       },
     })
     renderApp('/app/conferences')
-    await user.click(await screen.findByRole('button', { name: 'Refresh Zoom account' }))
+    await user.click(await screen.findByRole('button', { name: 'Refresh Zoom account Settings' }))
     expect((await screen.findByRole('alert')).textContent).toContain(
       'This Zoom refresh could not be confirmed.',
     )
     await selectAdminLanguage(user, 'zh-CN')
     expect(screen.getByRole('alert').textContent).toContain('无法确认此次 Zoom 刷新结果')
     expect(await screen.findByText('正在刷新连接')).toBeDefined()
-    expect(screen.getByRole('button', { name: '刷新 Zoom 账号' }).hasAttribute('disabled')).toBe(
-      false,
-    )
+    expect(
+      screen.getByRole('button', { name: '刷新 Zoom 账号 Settings' }).hasAttribute('disabled'),
+    ).toBe(false)
     expect(
       requests.to(`POST /api/v1/conference-connections/${account.id}/refresh`)[0]?.body,
     ).toEqual({})
@@ -321,12 +320,12 @@ describe('separate conference accounts page', () => {
         },
       })
       renderApp('/app/conferences')
-      await user.click(await screen.findByRole('button', { name: 'Refresh Zoom account' }))
+      await user.click(await screen.findByRole('button', { name: 'Refresh Zoom account Settings' }))
       expect((await screen.findByRole('alert')).textContent).toBe(
         'Zoom account operations are busy. Try again shortly.',
       )
       await screen.findByText('Refreshing connection')
-      const refresh = screen.getByRole('button', { name: 'Refresh Zoom account' })
+      const refresh = screen.getByRole('button', { name: 'Refresh Zoom account Settings' })
       expect(refresh.hasAttribute('disabled')).toBe(false)
       await user.click(refresh)
       expect(requests.to(`POST /api/v1/conference-connections/${account.id}/refresh`)).toHaveLength(
@@ -337,9 +336,9 @@ describe('separate conference accounts page', () => {
       await selectAdminLanguage(user, 'zh-CN')
       expect(screen.getByRole('alert').textContent).toBe('Zoom 账号操作繁忙。请稍后重试。')
       expect(screen.getByText('正在刷新连接')).toBeDefined()
-      expect(screen.getByRole('button', { name: '刷新 Zoom 账号' }).hasAttribute('disabled')).toBe(
-        false,
-      )
+      expect(
+        screen.getByRole('button', { name: '刷新 Zoom 账号 Settings' }).hasAttribute('disabled'),
+      ).toBe(false)
     },
   )
   it('recovers an abandoned identity refresh and offers localized reconnection guidance', async () => {
@@ -358,7 +357,7 @@ describe('separate conference accounts page', () => {
     renderApp('/app/conferences')
     await screen.findByText('Refreshing connection')
     expect(screen.getByText('Identity only')).toBeDefined()
-    const refresh = screen.getByRole('button', { name: 'Refresh Zoom account' })
+    const refresh = screen.getByRole('button', { name: 'Refresh Zoom account Settings' })
     expect(refresh.hasAttribute('disabled')).toBe(false)
     await user.click(refresh)
     expect((await screen.findByRole('alert')).textContent).toBe(
@@ -366,11 +365,13 @@ describe('separate conference accounts page', () => {
     )
     await screen.findByText('Reconnection required')
     expect(
-      screen.getByRole('button', { name: 'Refresh Zoom account' }).hasAttribute('disabled'),
+      screen
+        .getByRole('button', { name: 'Refresh Zoom account Settings' })
+        .hasAttribute('disabled'),
     ).toBe(true)
-    expect(screen.getByRole('button', { name: 'Reconnect Zoom' }).hasAttribute('disabled')).toBe(
-      false,
-    )
+    expect(
+      screen.getByRole('button', { name: 'Reconnect Zoom Settings' }).hasAttribute('disabled'),
+    ).toBe(false)
     expect(requests.to(`POST /api/v1/conference-connections/${account.id}/refresh`)).toHaveLength(1)
     expect(
       requests.to(`POST /api/v1/conference-connections/${account.id}/refresh`)[0]?.body,
@@ -380,10 +381,10 @@ describe('separate conference accounts page', () => {
     await selectAdminLanguage(user, 'zh-CN')
     expect(screen.getByRole('alert').textContent).toBe('请先重新连接此 Zoom 账号，再刷新。')
     expect(screen.getByText('需要重新连接')).toBeDefined()
-    expect(screen.getByRole('button', { name: '刷新 Zoom 账号' }).hasAttribute('disabled')).toBe(
-      true,
-    )
-    const reconnect = screen.getByRole('button', { name: '重新连接 Zoom' })
+    expect(
+      screen.getByRole('button', { name: '刷新 Zoom 账号 Settings' }).hasAttribute('disabled'),
+    ).toBe(true)
+    const reconnect = screen.getByRole('button', { name: '重新连接 Zoom Settings' })
     expect(reconnect.hasAttribute('disabled')).toBe(false)
     await user.click(reconnect)
     expect(
@@ -399,7 +400,7 @@ describe('separate conference accounts page', () => {
         json(200, list([{ ...account, status: 'refreshing' }], false)),
     })
     renderApp('/app/conferences')
-    const refresh = await screen.findByRole('button', { name: 'Refresh Zoom account' })
+    const refresh = await screen.findByRole('button', { name: 'Refresh Zoom account Settings' })
     expect(refresh.hasAttribute('disabled')).toBe(true)
     await user.click(refresh)
     expect(requests.to(`POST /api/v1/conference-connections/${account.id}/refresh`)).toHaveLength(0)
@@ -414,7 +415,7 @@ describe('separate conference accounts page', () => {
       [`POST /api/v1/conference-connections/${account.id}/refresh`]: () => response.response,
     })
     renderApp('/app/conferences')
-    const refresh = await screen.findByRole('button', { name: 'Refresh Zoom account' })
+    const refresh = await screen.findByRole('button', { name: 'Refresh Zoom account Settings' })
     await user.click(refresh)
     expect(refresh.hasAttribute('disabled')).toBe(true)
     await user.click(refresh)
@@ -424,7 +425,9 @@ describe('separate conference accounts page', () => {
     await screen.findByText('Zoom account refreshed.')
     await screen.findByText('Connected')
     expect(
-      screen.getByRole('button', { name: 'Refresh Zoom account' }).hasAttribute('disabled'),
+      screen
+        .getByRole('button', { name: 'Refresh Zoom account Settings' })
+        .hasAttribute('disabled'),
     ).toBe(false)
   })
   it('requires a focused in-place disconnect confirmation and removes the disconnected identity from the active list', async () => {
@@ -439,12 +442,12 @@ describe('separate conference accounts page', () => {
       },
     })
     renderApp('/app/conferences')
-    await user.click(await screen.findByRole('button', { name: 'Disconnect Zoom' }))
+    await user.click(await screen.findByRole('button', { name: 'Disconnect Zoom Settings' }))
     const group = screen.getByRole('group')
     expect(document.activeElement).toBe(within(group).getByRole('button', { name: 'Cancel' }))
     await user.keyboard('{Escape}')
     expect(requests.to(`DELETE /api/v1/conference-connections/${account.id}`)).toHaveLength(0)
-    await user.click(screen.getByRole('button', { name: 'Disconnect Zoom' }))
+    await user.click(screen.getByRole('button', { name: 'Disconnect Zoom Settings' }))
     await user.click(
       within(screen.getByRole('group')).getByRole('button', { name: 'Disconnect Zoom' }),
     )
@@ -452,7 +455,7 @@ describe('separate conference accounts page', () => {
     expect(
       screen.queryByRole('button', { name: 'Connect Zoom' })?.closest('.empty-actions'),
     ).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Settings', level: 2 })).toBeNull()
+    expect(screen.queryByText('Settings', { selector: '.row-name' })).toBeNull()
     expect(requests.to(`DELETE /api/v1/conference-connections/${account.id}`)[0]?.body).toEqual({})
   })
 })

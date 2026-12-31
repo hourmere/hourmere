@@ -288,7 +288,7 @@ describe('workflow editor', () => {
     const create = main().getByRole('button', { name: 'Create workflow' })
     create.focus()
     await user.keyboard('{Enter}')
-    expect(await screen.findByRole('heading', { name: 'Intro reminder' })).toBeTruthy()
+    expect(await screen.findByText('Intro reminder', { selector: '.row-name' })).toBeTruthy()
 
     const [request] = requests.to(`POST ${LIST}`)
     expect(request?.headers.get('X-Expected-Organization-Id')).toBe(ME.organization.id)
@@ -369,7 +369,7 @@ describe('workflow editor', () => {
     await changeInput(user, subject, 'New time')
     await changeInput(user, body, 'Your new booking time.')
     await user.click(main().getByRole('button', { name: 'Save changes' }))
-    expect(await screen.findByRole('heading', { name: 'Updated reminder' })).toBeTruthy()
+    expect(await screen.findByText('Updated reminder', { selector: '.row-name' })).toBeTruthy()
 
     const [request] = requests.to(`PATCH ${DETAIL}`)
     expect(request?.headers.get('X-Expected-Organization-Id')).toBe(ME.organization.id)
@@ -453,7 +453,7 @@ describe('workflow editor', () => {
     expect(savedChoice.value).toBe(endpoint.id)
     await user.selectOptions(savedChoice, nextEndpoint.id)
     await user.click(main().getByRole('button', { name: 'Save changes' }))
-    expect(await screen.findByRole('heading', { name: 'Notify CRM' })).toBeTruthy()
+    expect(await screen.findByText('Notify CRM', { selector: '.row-name' })).toBeTruthy()
     expect(requests.to(`POST ${LIST}`).map(({ body }) => body)).toEqual([
       expect.objectContaining({ actions: [{ type: 'webhook', webhookId: endpoint.id }] }),
     ])
@@ -498,7 +498,7 @@ describe('workflow editor', () => {
     await user.click(preview)
     await screen.findByText('The example booking matches this workflow.')
     await user.click(create)
-    await screen.findByRole('heading', { name: workflow.name })
+    await screen.findByText(workflow.name, { selector: '.row-name' })
     for (const path of [PREVIEW, LIST]) {
       expect(requests.to(`POST ${path}`)[0]?.body).toMatchObject({
         actions: [{ type: 'email', recipients: ['booker'], content: { en: english } }],
@@ -524,7 +524,7 @@ describe('workflow editor', () => {
     await userEvent.click(main().getByRole('button', { name: 'Remove translation for English' }))
     expect(main().queryByRole('button', { name: 'Add translation' })).toBeNull()
     await userEvent.click(save)
-    await screen.findByRole('heading', { name: workflow.name })
+    await screen.findByText(workflow.name, { selector: '.row-name' })
     expect(requests.to(`PATCH ${DETAIL}`)[0]?.body).toMatchObject({
       actions: [{ type: 'email', recipients: ['booker', 'hosts'] }],
     })
@@ -625,7 +625,7 @@ describe('workflow editor', () => {
       main().getByRole('checkbox', { name: 'Replace saved custom text with built-in text' }),
     )
     await user.click(save)
-    await screen.findByRole('heading', { name: workflow.name })
+    await screen.findByText(workflow.name, { selector: '.row-name' })
     expect(requests.to(`PATCH ${DETAIL}`).map(({ body }) => body)).toEqual([
       expect.objectContaining({
         expectedRevision: 2,
@@ -776,7 +776,7 @@ describe('workflow editor', () => {
       'Reviewed update',
     )
     await user.click(main().getByRole('button', { name: 'Save changes' }))
-    expect(await screen.findByRole('heading', { name: 'Reviewed update' })).toBeTruthy()
+    expect(await screen.findByText('Reviewed update', { selector: '.row-name' })).toBeTruthy()
     expect(requests.to(`PATCH ${DETAIL}`).map(({ body }) => body)).toEqual([
       expect.objectContaining({ expectedRevision: 2, name: 'My edits' }),
       expect.objectContaining({ expectedRevision: 3, name: 'Reviewed update' }),

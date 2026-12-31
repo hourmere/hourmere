@@ -34,6 +34,7 @@ test('creates, previews and edits workflows with keyboard and narrow touch contr
   try {
     await page.goto(app.url + PATHS.workflows)
     const main = page.getByRole('main')
+    const listed = (name: string) => main.locator('.row-name').getByText(name, { exact: true })
     const heading = (name: string) => main.getByRole('heading', { name, exact: true })
     const button = (name: string) => main.getByRole('button', { name, exact: true })
     const link = (name: string) => main.getByRole('link', { name, exact: true })
@@ -73,7 +74,7 @@ test('creates, previews and edits workflows with keyboard and narrow touch contr
     const create = button(copy['Create workflow'])
     if (isMobile) await create.tap()
     else await create.press('Enter')
-    await expect(heading('Synthetic workflow created from the editor')).toBeVisible()
+    await expect(listed('Synthetic workflow created from the editor')).toBeVisible()
 
     const edit = link(copy['Edit {name}'].replace('{name}', AUDIT_EDITOR_WORKFLOW_NAME))
     if (isMobile) await edit.tap()
@@ -89,7 +90,7 @@ test('creates, previews and edits workflows with keyboard and narrow touch contr
     const save = button(copy['Save changes'])
     if (isMobile) await save.tap()
     else await save.press('Enter')
-    await expect(heading('Synthetic workflow updated from the editor')).toBeVisible()
+    await expect(listed('Synthetic workflow updated from the editor')).toBeVisible()
   } finally {
     await release()
   }

@@ -1056,10 +1056,13 @@ describe('the calendars page', () => {
         .closest('ul') as HTMLUListElement
       expect(within(items).getAllByRole('listitem')).toHaveLength(2)
       const [top, next] = within(items).getAllByRole('listitem') as [HTMLElement, HTMLElement]
-      expect(getComputedStyle(top).borderTopStyle).toBe('none')
-      expect(getComputedStyle(next).borderTopStyle).toBe('solid')
-      expect(getComputedStyle(next).borderTopWidth).toBe('1px')
-      expect(getComputedStyle(next).borderBottomStyle).toBe('none')
+      // jsdom cannot compute a border shorthand with a variable, so check which row the rule meets.
+      expect(styles).toMatch(/\n\.row \+ \.row \{\s*border-top: 1px solid var\(--border\);\s*\}/)
+      expect(top.matches('.row + .row')).toBe(false)
+      expect(next.matches('.row + .row')).toBe(true)
+      // The account's card is the only frame.
+      expect(items.matches('.panel .calendar-list')).toBe(true)
+      expect(styles).toMatch(/\n\.calendar-list \{\s*border: 0;/)
     } finally {
       sheet.remove()
     }
@@ -1141,9 +1144,9 @@ describe('the calendars page', () => {
         expect(group.contains(label)).toBe(true)
         expect(label.contains(within(group).getByRole('checkbox'))).toBe(true)
         expect(label.contains(write)).toBe(false)
-        expect(group.parentElement?.textContent?.split(name)).toHaveLength(2)
-        expect(getComputedStyle(group).display).toBe('grid')
-        expect(getComputedStyle(group).gridTemplateColumns).toBe('minmax(0, 1fr)')
+        expect(group.closest('li')?.textContent?.split(name)).toHaveLength(2)
+        expect(getComputedStyle(group).display).toBe('flex')
+        expect(getComputedStyle(group).flexWrap).toBe('wrap')
         expect(getComputedStyle(write).maxWidth).toBe('100%')
         expect(getComputedStyle(write).whiteSpace).toBe('normal')
         expect(getComputedStyle(write).overflowWrap).toBe('anywhere')

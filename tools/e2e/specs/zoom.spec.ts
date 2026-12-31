@@ -44,7 +44,7 @@ for (const language of ['en', 'zh-CN'] as const) {
     await page.keyboard.press('Tab')
     await page.getByRole('button', { name: text.connect, exact: true }).click()
     await expect(page.getByText(text.connected, { exact: true })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Settings', level: 2 })).toBeVisible()
+    await expect(page.locator('.row-name').getByText('Settings', { exact: true })).toBeVisible()
     await expect(page.getByText('zoom@example.com', { exact: true })).toBeVisible()
     expect(await zoomApp.state()).toMatchObject({
       connections: 1,
@@ -81,13 +81,13 @@ for (const language of ['en', 'zh-CN'] as const) {
         'status',
         'updatedAt',
       ])
-    await page.getByRole('button', { name: text.refresh, exact: true }).click()
+    await page.getByRole('button', { name: `${text.refresh} Settings`, exact: true }).click()
     await expect(page.getByText(text.refreshed, { exact: true })).toBeVisible()
-    await page.getByRole('button', { name: text.disconnect, exact: true }).click()
+    await page.getByRole('button', { name: `${text.disconnect} Settings`, exact: true }).click()
     await expect(page.getByRole('button', { name: text.cancel, exact: true })).toBeFocused()
     await page.keyboard.press('Escape')
     expect((await zoomApp.state()).active).toBe(1)
-    await page.getByRole('button', { name: text.disconnect, exact: true }).click()
+    await page.getByRole('button', { name: `${text.disconnect} Settings`, exact: true }).click()
     await page
       .getByRole('group')
       .getByRole('button', { name: text.disconnect, exact: true })
@@ -115,18 +115,20 @@ for (const language of ['en', 'zh-CN'] as const) {
     await page.getByRole('button', { name: text.connect, exact: true }).click()
     await expect(page.getByText(text.connected, { exact: true })).toBeVisible()
     zoomApp.setScopeFailure()
-    await page.getByRole('button', { name: text.refresh, exact: true }).click()
+    await page.getByRole('button', { name: `${text.refresh} Settings`, exact: true }).click()
     await expect(page.getByRole('alert')).toHaveText(text.permission)
     await expect(page.getByText(text.reauth, { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: text.refresh, exact: true })).toBeDisabled()
+    await expect(
+      page.getByRole('button', { name: `${text.refresh} Settings`, exact: true }),
+    ).toBeDisabled()
     expect(await zoomApp.state()).toMatchObject({ connections: 1, active: 0, secrets: 0 })
     const alternative = language === 'en' ? 'zh-CN' : 'en',
       other = labels[alternative]
     await selectAdminLanguage(page, alternative)
     await expect(page.getByRole('alert')).toHaveText(other.permission)
-    await expect(page.getByRole('heading', { name: 'Settings', level: 2 })).toBeVisible()
+    await expect(page.locator('.row-name').getByText('Settings', { exact: true })).toBeVisible()
     zoomApp.restoreScope()
-    await page.getByRole('button', { name: other.reconnect, exact: true }).click()
+    await page.getByRole('button', { name: `${other.reconnect} Settings`, exact: true }).click()
     await expect(page.getByText(other.connected, { exact: true })).toBeVisible()
     expect(await zoomApp.state()).toMatchObject({
       connections: 1,
@@ -208,8 +210,8 @@ test.describe('Zoom explicit meeting authorization', () => {
         calendars: 0,
       })
       await page
-        .locator('article.conference-account')
-        .getByRole('button', { name: meeting, exact: true })
+        .locator('.conference-accounts')
+        .getByRole('button', { name: `${meeting} Settings`, exact: true })
         .click()
       await expect(page.getByText(permission, { exact: true })).toBeVisible()
       expect(await zoomApp.state()).toMatchObject({
@@ -232,7 +234,9 @@ test.describe('Zoom explicit meeting authorization', () => {
           })
           .first(),
       ).toBeVisible()
-      await expect(page.getByRole('button', { name: text.refresh, exact: true })).toBeDisabled()
+      await expect(
+        page.getByRole('button', { name: `${text.refresh} Settings`, exact: true }),
+      ).toBeDisabled()
       expect(await zoomApp.state()).toMatchObject({
         connections: 1,
         meetingConnections: 1,
@@ -240,7 +244,7 @@ test.describe('Zoom explicit meeting authorization', () => {
         secrets: 0,
         attempts: 0,
       })
-      await page.getByRole('button', { name: text.reconnect, exact: true }).click()
+      await page.getByRole('button', { name: `${text.reconnect} Settings`, exact: true }).click()
       await expect(page.getByText(text.connected, { exact: true })).toBeVisible()
       await expect(page.getByText(permission, { exact: true })).toBeVisible()
       expect(await zoomApp.state()).toMatchObject({
@@ -250,7 +254,7 @@ test.describe('Zoom explicit meeting authorization', () => {
         secrets: 1,
         attempts: 0,
       })
-      await page.getByRole('button', { name: text.disconnect, exact: true }).click()
+      await page.getByRole('button', { name: `${text.disconnect} Settings`, exact: true }).click()
       await page
         .getByRole('group')
         .getByRole('button', { name: text.disconnect, exact: true })

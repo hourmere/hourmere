@@ -11,10 +11,22 @@ test('keeps schedule titles and override controls easy to tap', async ({ page, a
   await expect(title).toBeVisible()
   for (const width of [320, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 })
-    expect(
-      (await title.boundingBox())?.height,
-      `title target at ${width}px`,
-    ).toBeGreaterThanOrEqual(44)
+    // To a finger the name answers over the whole height of its row, beyond its drawn text.
+    await expect
+      .poll(
+        () =>
+          title.evaluate((link) => {
+            const row = link.closest('.row')?.getBoundingClientRect()
+            if (!row) throw new Error('The schedule is not a list row')
+            const x = link.getBoundingClientRect().left + 4
+            let hits = 0
+            for (let y = Math.ceil(row.top); y < row.bottom; y++)
+              if (link.contains(document.elementFromPoint(x, y))) hits++
+            return hits
+          }),
+        { message: `title target at ${width}px` },
+      )
+      .toBeGreaterThanOrEqual(56)
   }
   await title.tap({ position: { x: 4, y: 4 } })
 

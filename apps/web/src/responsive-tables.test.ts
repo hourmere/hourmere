@@ -11,7 +11,8 @@ function rule(source: string, selector: string) {
 
 // jsdom has no container-query layout engine; inspect each real query's complete body.
 function container(condition: string) {
-  const start = styles.indexOf(`@container data-table ${condition} {`)
+  const query = condition.includes('{') ? condition : `${condition} {`
+  const start = styles.indexOf(`@container data-table ${query}`)
   expect(start, `missing container query: ${condition}`).toBeGreaterThanOrEqual(0)
   let depth = 1
   const bodyStart = styles.indexOf('{', start) + 1
@@ -33,59 +34,61 @@ describe('responsive table CSS contract', () => {
     expect(rule(styles, '.table-value')).toContain('min-width: 0;')
   })
 
-  it.each(['.button', '.badge', '.nowrap', '.table .actions'])(
-    'keeps short %s labels together',
-    (selector) => {
-      expect(rule(styles, selector)).toContain('white-space: nowrap;')
-    },
-  )
+  it.each(['.button', '.badge', '.nowrap'])('keeps short %s labels together', (selector) => {
+    expect(rule(styles, selector)).toContain('white-space: nowrap;')
+  })
 
-  it('sizes columns by content, shrinking short and action columns to fit', () => {
+  it('sizes columns by content', () => {
     expect(rule(styles, '.table-container')).toContain('container: data-table / inline-size;')
     expect(rule(styles, '.table-container')).toContain('min-width: 0;')
     expect(rule(styles, '.table')).toContain('table-layout: auto;')
     expect(rule(styles, '.table')).toContain('width: 100%;')
-    expect(rule(styles, '.table .fit')).toContain('width: 1%;')
-    expect(rule(styles, '.table .actions')).toContain('width: 1%;')
-    // The revoke confirmation inside an action cell still wraps its sentence.
-    expect(rule(styles, '.table .confirm')).toContain('white-space: normal;')
     // No column of a short kind is given a fixed width that could squeeze a date.
     expect(styles).not.toMatch(
       /\.table-[a-z-]+ thead th:nth-child\(\d\) \{\n {2}width: \d+(\.\d+)?rem;/,
     )
   })
 
-  it('lets the activity table keep its padding budget between 400 and 480px', () => {
-    const compact = container('(min-width: 400px) and (not (min-width: 480px))')
-    expect(rule(compact, '.table-analytics th,\n  .table-analytics td')).toContain(
-      'padding-inline: var(--space-2);',
+  it('fits the activity table by padding and text size between 400 and 640px', () => {
+    const compact = container(
+      '(min-width: 400px) and (not (min-width: 640px)) {\n  .table-analytics th',
     )
+    expect(compact).toContain('padding: var(--space-2) 6px;')
+    expect(compact).toContain('font-size: var(--text-xs);')
+    // From a tablet's width no heading is broken inside a word.
+    expect(container('(min-width: 480px)')).toContain('overflow-wrap: break-word;')
   })
 
-  it.each([
-    ['not (min-width: 400px)', '.table'],
-    ['(min-width: 400px) and (not (min-width: 880px))', '.table-audit-log'],
-  ])('uses aligned title-first cards when %s', (condition, selector) => {
-    const card = container(condition)
-    expect(rule(card, `${selector} tbody tr`)).toContain('display: flex;')
-    expect(rule(card, `${selector} tbody tr`)).toContain('flex-direction: column;')
-    expect(rule(card, `${selector} th[scope="row"]`)).toContain('order: -1;')
-    expect(rule(card, `${selector} td[data-label]`)).toContain('display: grid;')
-    expect(rule(card, `${selector} td[data-label]`)).toContain(
+  it('uses aligned title-first cards below 400px', () => {
+    const card = container('not (min-width: 400px)')
+    expect(rule(card, '.table tbody tr')).toContain('display: flex;')
+    expect(rule(card, '.table tbody tr')).toContain('flex-direction: column;')
+    expect(rule(card, '.table th[scope="row"]')).toContain('order: -1;')
+    expect(rule(card, '.table td[data-label]')).toContain('display: grid;')
+    expect(rule(card, '.table td[data-label]')).toContain(
       'grid-template-columns: 6.5rem minmax(0, 1fr);',
     )
-    expect(rule(card, `${selector} td[data-label]::before`)).toContain('content: attr(data-label);')
-    // A one-line value's label still wraps between words, and fit columns fill the card.
-    expect(rule(card, `${selector} td[data-label]::before`)).toContain('white-space: normal;')
-    expect(rule(card, `${selector} :is(.fit, .actions)`)).toContain('width: auto;')
-    expect(rule(card, `${selector} .badge`)).toContain('margin: 0;')
-    expect(rule(card, `${selector} .confirm`)).toContain('min-width: 0;')
-    expect(rule(card, `${selector} .confirm`)).toContain('max-width: 100%;')
-    // A card's date and time range wrap as whole units, never inside one of them.
-    expect(card).not.toMatch(/time \.nowrap \{[^}]*white-space: normal;/)
-    expect(rule(card, `${selector} thead`)).toContain('clip-path: inset(50%);')
-    expect(rule(card, `${selector} thead th`)).toContain('overflow: hidden;')
-    expect(rule(card, `${selector} thead th`)).toContain('clip-path: inset(50%);')
+    expect(rule(card, '.table td[data-label]::before')).toContain('content: attr(data-label);')
+    // A one-line value's label still wraps between words.
+    expect(rule(card, '.table td[data-label]::before')).toContain('white-space: normal;')
+    expect(rule(card, '.table thead')).toContain('clip-path: inset(50%);')
+    expect(rule(card, '.table thead th')).toContain('overflow: hidden;')
+    expect(rule(card, '.table thead th')).toContain('clip-path: inset(50%);')
+  })
+
+  it('shows audit events in a few lines instead of label and value cards', () => {
+    const compact = container('not (min-width: 880px)')
+    expect(rule(compact, '.table-audit-log tbody tr')).toContain('display: grid;')
+    // The column names are out of sight, but every value keeps its own for assistive technology.
+    const label = rule(compact, '.table-audit-log td[data-label]::before')
+    expect(label).toContain('content: attr(data-label);')
+    expect(label).toContain('clip-path: inset(50%);')
+    expect(label).not.toContain('display: none')
+    // An identifier takes one line of the width its column has, and never asks for more.
+    const id = rule(styles, '.audit-id')
+    expect(id).toContain('white-space: nowrap;')
+    expect(id).toContain('text-overflow: ellipsis;')
+    expect(id).toContain('min-width: 100%;')
   })
 
   it('starts captions at the same edge in table and card modes', () => {
@@ -111,19 +114,22 @@ describe('responsive table CSS contract', () => {
     expect(rule(styles, '.date-time > span')).toContain('white-space: nowrap;')
   })
 
-  it('keeps analytics in table mode from 400px while dense tables still use cards', () => {
-    const narrow = container('not (min-width: 400px)')
-    const tablet = container('(min-width: 400px) and (not (min-width: 880px))')
+  it('keeps the activity table a table from 400px', () => {
     const analytics = document.createElement('table')
     analytics.className = 'table table-analytics'
-    const dense = document.createElement('table')
-    dense.className = 'table table-audit-log'
     // Test the selectors that actually switch tables to block layout in each range.
     const blockSelectors = (source: string) =>
       [...source.matchAll(/([^{}]+)\{\s*display: block;/g)].map((match) => match[1]?.trim() ?? '')
-    expect(blockSelectors(narrow).some((selector) => analytics.matches(selector))).toBe(true)
-    expect(blockSelectors(tablet).some((selector) => analytics.matches(selector))).toBe(false)
-    expect(blockSelectors(tablet).some((selector) => dense.matches(selector))).toBe(true)
+    expect(
+      blockSelectors(container('not (min-width: 400px)')).some((selector) =>
+        analytics.matches(selector),
+      ),
+    ).toBe(true)
+    expect(
+      blockSelectors(container('not (min-width: 880px)')).some((selector) =>
+        analytics.matches(selector),
+      ),
+    ).toBe(false)
     expect(
       blockSelectors(container('not (min-width: 640px)')).some((selector) =>
         analytics.matches(selector),

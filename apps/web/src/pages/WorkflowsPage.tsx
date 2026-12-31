@@ -342,18 +342,34 @@ function WorkflowListPage({
   return (
     <>
       {data.length ? (
-        <ul className="card-list plain-list">
+        <ul
+          className="row-list"
+          // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+          role="list"
+          aria-label={t('Workflows')}
+        >
           {data.map((workflow) => (
-            <li key={workflow.id} className="panel card-item">
-              <div className="card-main">
-                <h2
-                  id={`${promptId}-${workflow.id}`}
-                  className="card-title user-content"
-                  data-l10n-value="name"
-                >
-                  {workflow.name}
-                </h2>
-                <p>{t(workflow.enabled ? 'Enabled' : 'Disabled')}</p>
+            <li
+              key={workflow.id}
+              className={
+                workflow.enabled
+                  ? 'row row-spread row-stack'
+                  : 'row row-spread row-stack row-inactive'
+              }
+            >
+              <div className="row-body">
+                <div className="row-title">
+                  <span
+                    id={`${promptId}-${workflow.id}`}
+                    className="row-name user-content"
+                    data-l10n-value="name"
+                  >
+                    {workflow.name}
+                  </span>
+                  <span className={workflow.enabled ? 'badge badge-success' : 'badge'}>
+                    {t(workflow.enabled ? 'Enabled' : 'Disabled')}
+                  </span>
+                </div>
                 {workflow.actions.some((action) => action.type === 'email' && action.content) && (
                   <WorkflowTemplateHint
                     policy={policy}
@@ -362,42 +378,44 @@ function WorkflowListPage({
                 )}
               </div>
               {selection?.workflow.id === workflow.id ? (
-                // biome-ignore lint/a11y/useSemanticElements: independent buttons, as in ConfirmAction
-                <div
-                  className="confirm"
-                  role="group"
-                  aria-labelledby={promptId}
-                  aria-describedby={`${promptId}-${workflow.id}`}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape' && !busy) {
-                      event.stopPropagation()
-                      setSelection(null)
-                    }
-                  }}
-                >
-                  <p id={promptId}>{t(actions[selection.action].prompt)}</p>
-                  <div className="confirm-buttons">
-                    <button
-                      className={`button button-small button-wrap ${selection.action === 'delete' ? 'button-danger' : 'button-primary'}`}
-                      type="button"
-                      disabled={busy}
-                      onClick={confirm}
-                    >
-                      {t(busy ? 'Updating workflow…' : actions[selection.action].confirm)}
-                    </button>
-                    <button
-                      ref={cancel}
-                      className="button button-small button-quiet"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setSelection(null)}
-                    >
-                      {t('Cancel')}
-                    </button>
+                <div className="row-actions">
+                  {/* biome-ignore lint/a11y/useSemanticElements: independent buttons, as in ConfirmAction */}
+                  <div
+                    className="confirm"
+                    role="group"
+                    aria-labelledby={promptId}
+                    aria-describedby={`${promptId}-${workflow.id}`}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape' && !busy) {
+                        event.stopPropagation()
+                        setSelection(null)
+                      }
+                    }}
+                  >
+                    <p id={promptId}>{t(actions[selection.action].prompt)}</p>
+                    <div className="confirm-buttons">
+                      <button
+                        className={`button button-small button-wrap ${selection.action === 'delete' ? 'button-danger' : 'button-primary'}`}
+                        type="button"
+                        disabled={busy}
+                        onClick={confirm}
+                      >
+                        {t(busy ? 'Updating workflow…' : actions[selection.action].confirm)}
+                      </button>
+                      <button
+                        ref={cancel}
+                        className="button button-small button-quiet"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setSelection(null)}
+                      >
+                        {t('Cancel')}
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (
-                <div className="card-actions">
+                <div className="row-actions">
                   {selection === null && (
                     <>
                       {canViewRuns && (
@@ -425,7 +443,11 @@ function WorkflowListPage({
                       <button
                         key={action}
                         id={`${promptId}-${workflow.id}-${action}`}
-                        className="button button-small"
+                        className={
+                          action === 'delete'
+                            ? 'button button-small button-quiet-danger'
+                            : 'button button-small'
+                        }
                         type="button"
                         aria-label={t(actions[action].accessibleLabel, { name: workflow.name })}
                         disabled={

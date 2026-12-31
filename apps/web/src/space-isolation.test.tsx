@@ -165,11 +165,13 @@ describe('team context isolation across page remounts', () => {
     const watch = watchFor(SECRET)
     try {
       await chooseSpace('Team A')
-      await screen.findByRole('rowheader', { name: KEY.name as string })
+      await screen.findByText(KEY.name as string)
       expectNoSecret()
       expect(watch.seen()).toBe(false)
       expect(api.to('POST /api/auth/api-key/create')).toHaveLength(1)
-      expect(within(screen.getByRole('table')).getByRole('cell', { name: 'Team A' })).toBeDefined()
+      expect(
+        within(screen.getByRole('list', { name: 'Your keys' })).getByText('Team A'),
+      ).toBeDefined()
     } finally {
       watch.stop()
     }

@@ -17,7 +17,10 @@ export async function openInLocale(page: Page, app: FixtureApp, path: string, lo
 }
 
 /** What is wrong with the rows of one list as drawn now; empty when all is well. */
-function rowProblems(list: Element, maxHeight: number): string[] {
+function rowProblems(
+  list: Element,
+  { maxHeight, oneLine }: { maxHeight: number; oneLine: boolean },
+): string[] {
   const problems: string[] = []
   const root = document.documentElement
   if (root.scrollWidth > root.clientWidth)
@@ -33,7 +36,7 @@ function rowProblems(list: Element, maxHeight: number): string[] {
       .map((control) => control.getBoundingClientRect())
       .filter(({ width }) => width > 0)
     const middles = controls.map(({ top, bottom }) => (top + bottom) / 2)
-    if (middles.length && Math.max(...middles) - Math.min(...middles) > 2)
+    if (oneLine && middles.length && Math.max(...middles) - Math.min(...middles) > 2)
       problems.push(`${label} has its controls on several lines`)
     // The body itself has no box where its parts are laid out one by one.
     const parts = [...row.querySelectorAll('.row-title, .row-meta, .row-note')].map((part) =>
@@ -78,6 +81,8 @@ export async function expectCompactRows(
   list: Locator,
   maxHeights: Readonly<Record<(typeof ROW_WIDTHS)[number], number>>,
   label: string,
+  /** Whether actions fit one line below the desktop width; in wide text a phone may wrap. */
+  oneLine = true,
 ) {
   await expect(list.locator(':scope > .row').first()).toBeVisible()
   for (const wide of [false, true]) {
@@ -85,7 +90,10 @@ export async function expectCompactRows(
     for (const width of ROW_WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
       // Wider text can need a line more for the name and for the details.
-      const problems = await list.evaluate(rowProblems, maxHeights[width] + (wide ? 44 : 0))
+      const problems = await list.evaluate(rowProblems, {
+        maxHeight: maxHeights[width] + (wide ? 44 : 0),
+        oneLine: wide ? oneLine && width !== 390 : oneLine || width === 1180,
+      })
       expect(problems, `${label} at ${width}px${wide ? ' in wide text' : ''}`).toEqual([])
     }
   }
@@ -222,5 +230,177 @@ export async function mockApiKeys(page: Page) {
   ]
   await page.route(/\/api\/auth\/api-key\/list/, (route) =>
     route.fulfill({ json: { apiKeys, total: apiKeys.length } }),
+  )
+}
+
+/** Schedules, polls, workflows, routing forms, conference accounts and connected apps. */
+export async function mockOtherLists(page: Page, organizationId: string) {
+  const long = 'Regional onboarding sessions for customers in several time zones'
+  const respond = (path: RegExp, json: object) =>
+    page.route(path, (route) =>
+      route.request().method() === 'GET' ? route.fulfill({ json }) : route.fallback(),
+    )
+  const week = (hours: { start: string; end: string }[]) => ({
+    monday: hours,
+    tuesday: hours,
+    wednesday: hours,
+    thursday: hours,
+    friday: hours,
+    saturday: [],
+    sunday: [],
+  })
+  const schedule = { createdAt: '2026-10-01T09:00:00Z', updatedAt: '2026-10-01T09:00:00Z' }
+  const day = [{ start: '09:00', end: '17:00' }]
+  await respond(/\/api\/v1\/schedules(\?|$)/, {
+    data: [
+      {
+        ...schedule,
+        id: id(1),
+        name: 'Working hours',
+        timeZone: 'Europe/Berlin',
+        weeklyHours: week(day),
+        isDefault: true,
+      },
+      {
+        ...schedule,
+        id: id(2),
+        name: long,
+        timeZone: 'America/Argentina/Buenos_Aires',
+        weeklyHours: {
+          ...week([
+            { start: '08:15', end: '11:45' },
+            { start: '13:30', end: '18:45' },
+          ]),
+          tuesday: day,
+          saturday: [{ start: '10:00', end: '12:30' }],
+        },
+        isDefault: false,
+      },
+    ],
+  })
+  const poll = {
+    organizationId,
+    displayTimeZone: 'America/Argentina/Buenos_Aires',
+    deadlineAt: '2099-11-25T22:45:00Z',
+  }
+  await respond(/\/api\/v1\/meeting-polls(\?|$)/, {
+    data: ['open', 'closed', 'scheduled', 'canceled'].map((status, index) => ({
+      ...poll,
+      id: id(10 + index),
+      title: index === 1 ? long : 'Workshop planning',
+      status,
+    })),
+    nextAfter: null,
+  })
+  await respond(/\/api\/v1\/workflows(\?|$)/, {
+    data: [true, false].map((enabled, index) => ({
+      id: id(20 + index),
+      name: index ? long : 'Reminder a day before',
+      enabled,
+      revision: 1,
+      owner: { kind: 'team', id: organizationId },
+      actions: [],
+    })),
+    nextCursor: null,
+  })
+  await respond(/\/api\/v1\/routing-forms(\?|$)/, {
+    data: ['ok', 'unavailable', 'unknown'].map((health, index) => ({
+      id: id(30 + index),
+      organizationId,
+      title: index === 1 ? long : 'Contact sales',
+      slug: index === 1 ? 'regional-onboarding-sessions-for-customers' : 'contact-sales',
+      publishedVersionId: id(40),
+      health,
+    })),
+    nextCursor: null,
+  })
+  await respond(/\/api\/v1\/conference-connections(\?|$)/, {
+    zoomEnabled: true,
+    zoomMeetingsEnabled: true,
+    pendingAttempts: 0,
+    maximumConnections: 5,
+    data: ['active', 'needs_reauth', 'disconnected'].map((status, index) => ({
+      id: id(50 + index),
+      provider: 'zoom',
+      status,
+      mode: index === 1 ? 'identity' : 'meetings',
+      displayName: index === 2 ? null : 'Alexandria Montgomery',
+      accountEmail: 'alexandria.montgomery@example.org',
+      lastError: index === 1 ? 'needs_reauth' : null,
+      updatedAt: '2026-11-25T22:45:00Z',
+    })),
+  })
+  await respond(/\/api\/v1\/mcp-oauth\/connections(\?|$)/, {
+    data: [
+      {
+        id: id(60),
+        clientName: 'Claude',
+        clientId: 'https://claude.example.com/oauth/mcp-client-metadata',
+        organizationName: 'FixtureTeam',
+        credentialId: null,
+        ssoDelegation: null,
+      },
+      {
+        id: id(61),
+        clientName: long,
+        clientId: '3f1c8a5e7d2b4c6f9e0a1b2c3d4e5f60718293a4b5c6d7e8f9',
+        organizationName: 'Personal organization of Alexandria',
+        credentialId: null,
+        ssoDelegation: null,
+      },
+    ],
+  })
+}
+
+export async function mockCalendars(page: Page) {
+  const calendar = {
+    timeZone: 'America/New_York',
+    accessRole: 'owner',
+    isPrimary: false,
+    checkConflicts: false,
+    available: true,
+    lastSyncedAt: null,
+    syncError: null,
+    writebackStatus: null,
+    writebackError: null,
+  }
+  await page.route(/\/api\/v1\/calendar-connections(\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          {
+            id: id(80),
+            provider: 'google',
+            accountEmail: 'alexandria.montgomery@example.org',
+            status: 'active',
+            lastError: null,
+            syncAuthorized: true,
+            writeAuthorized: true,
+            calendars: [
+              {
+                ...calendar,
+                id: id(81),
+                name: 'Work',
+                isPrimary: true,
+                checkConflicts: true,
+                lastSyncedAt: '2026-11-25T22:45:00Z',
+              },
+              {
+                ...calendar,
+                id: id(82),
+                name: 'Regional onboarding sessions for customers in several time zones',
+                checkConflicts: true,
+                syncError: 'provider_unavailable',
+              },
+              { ...calendar, id: id(83), name: 'Public holidays', accessRole: 'reader' },
+            ],
+          },
+        ],
+        googleEnabled: true,
+        microsoftEnabled: false,
+        caldavEnabled: false,
+        destinationCalendarId: id(81),
+      },
+    }),
   )
 }

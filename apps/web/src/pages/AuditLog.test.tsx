@@ -148,8 +148,19 @@ describe('audit log page', () => {
     expect(first.textContent).toContain('target-key-7')
     expect(first.textContent).toContain('Deploy bot')
     expect(first.textContent).toContain('["read","write"]')
-    // Long IDs offer break opportunities instead of overflowing the table.
-    expect(within(first).getByText(LONG_ID).closest('.user-content')).not.toBeNull()
+    // A long ID is cut to its column on screen, and whole in its title and when copied.
+    const id = within(first).getByText(LONG_ID)
+    expect(id.classList.contains('audit-id')).toBe(true)
+    expect(id.title).toBe(LONG_ID)
+    // An action offers breaks after its dots and underscores only.
+    const action = within(second).getByText(/^future\./)
+    expect([...action.childNodes].map((node) => node.textContent || node.nodeName)).toEqual([
+      'future.',
+      'WBR',
+      'unknown_',
+      'WBR',
+      'action',
+    ])
     expect(second.textContent).toContain('future.unknown_action')
     expect(second.textContent).toContain('robot')
     expect(second.textContent).toContain('mystery')

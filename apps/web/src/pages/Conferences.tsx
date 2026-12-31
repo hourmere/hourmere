@@ -44,6 +44,13 @@ const statusLabels = {
   needs_reauth: 'Reconnection required',
   disconnected: 'Disconnected',
 } as const
+/** Only a connection that needs the person to act stands out. */
+const statusClasses = {
+  active: 'badge badge-success',
+  refreshing: 'badge',
+  needs_reauth: 'badge badge-warning',
+  disconnected: 'badge',
+} as const
 function outcome(search: URLSearchParams): UiText | null {
   const value = search.get('zoom')
   return value && Object.hasOwn(outcomes, value)
@@ -276,91 +283,122 @@ export function ConferencesPage() {
               <p>{t('Connect a Zoom account to get started.')}</p>
             </EmptyState>
           )}
-          <div className="card-list">
-            {state.data.data.map((connection: Connection) => (
-              <article
-                className="panel stack conference-account"
-                key={connection.id}
-                aria-labelledby={`conference-${connection.id}`}
-              >
-                <h2 id={`conference-${connection.id}`}>
-                  {connection.displayName ||
-                    (connection.accountEmail ? (
-                      <BreakableText>{connection.accountEmail}</BreakableText>
-                    ) : (
-                      t('Zoom account')
-                    ))}
-                </h2>
-                {connection.accountEmail && connection.displayName && (
-                  <p>
-                    <BreakableText>{connection.accountEmail}</BreakableText>
-                  </p>
-                )}
-                <p>{t(statusLabels[connection.status])}</p>
-                <p>{t(connection.mode === 'meetings' ? 'Meeting permissions' : 'Identity only')}</p>
-                <p className="muted">
-                  {t('Connection updated')}:{' '}
-                  <time dateTime={connection.updatedAt}>{date(connection.updatedAt)}</time>
-                </p>
-                {connection.lastError && (
-                  <p className="alert alert-info" role="status">
-                    {ui(
-                      msg(
-                        outcomes[
-                          Object.hasOwn(outcomes, connection.lastError)
-                            ? (connection.lastError as keyof typeof outcomes)
-                            : 'needs_reauth'
-                        ],
-                      ),
+          {state.data.data.length > 0 && (
+            <ul
+              className="row-list conference-accounts"
+              // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+              role="list"
+              aria-label={t('Conference accounts')}
+            >
+              {state.data.data.map((connection: Connection) => {
+                const nameId = `conference-${connection.id}`
+                const named = (action: string) => ({
+                  id: `${nameId}-${action}`,
+                  'aria-labelledby': `${nameId}-${action} ${nameId}`,
+                })
+                const name = connection.displayName || connection.accountEmail || t('Zoom account')
+                return (
+                  <li className="row row-spread row-stack-wide" key={connection.id}>
+                    <div className="row-body">
+                      <div className="row-title">
+                        <span id={nameId} className="row-name user-content">
+                          {connection.displayName ||
+                            (connection.accountEmail ? (
+                              <BreakableText>{connection.accountEmail}</BreakableText>
+                            ) : (
+                              t('Zoom account')
+                            ))}
+                        </span>
+                        <span className={statusClasses[connection.status]}>
+                          {t(statusLabels[connection.status])}
+                        </span>
+                      </div>
+                      <div className="row-meta row-meta-wrap">
+                        {connection.accountEmail && connection.displayName && (
+                          <span className="row-long">
+                            <BreakableText>{connection.accountEmail}</BreakableText>
+                          </span>
+                        )}
+                        <span>
+                          {t(
+                            connection.mode === 'meetings'
+                              ? 'Meeting permissions'
+                              : 'Identity only',
+                          )}
+                        </span>
+                        <span className="row-long">
+                          {t('Connection updated')}:{' '}
+                          <time dateTime={connection.updatedAt}>{date(connection.updatedAt)}</time>
+                        </span>
+                      </div>
+                    </div>
+                    <div className="row-actions">
+                      {connection.mode === 'identity' && state.data.zoomMeetingsEnabled && (
+                        <button
+                          type="button"
+                          {...named('meetings')}
+                          className="button button-small"
+                          disabled={!state.data.zoomEnabled || pending !== null}
+                          onClick={() => void connect(connection.id, true)}
+                        >
+                          {t('Authorize Zoom meetings')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        {...named('reconnect')}
+                        className="button button-small"
+                        disabled={!state.data.zoomEnabled || pending !== null}
+                        onClick={() => void connect(connection.id)}
+                      >
+                        {t(pending === connection.id ? 'Working…' : 'Reconnect Zoom')}
+                      </button>
+                      <button
+                        type="button"
+                        {...named('refresh')}
+                        className="button button-small"
+                        disabled={
+                          !state.data.zoomEnabled ||
+                          pending !== null ||
+                          (connection.status !== 'active' && connection.status !== 'refreshing')
+                        }
+                        onClick={() => void refresh(connection.id)}
+                      >
+                        {t('Refresh Zoom account')}
+                      </button>
+                      {connection.status !== 'disconnected' && (
+                        <ConfirmAction
+                          label="Disconnect Zoom"
+                          accessibleLabel={`${t('Disconnect Zoom')} ${name}`}
+                          className="button-quiet-danger"
+                          prompt="Disconnect local Zoom access? Pending authorization attempts will also be cancelled. Remove the app separately in Zoom to revoke its grant."
+                          confirmLabel="Disconnect Zoom"
+                          busyLabel="Disconnecting…"
+                          failure="Could not disconnect Zoom."
+                          onConfirm={() => disconnect(connection.id)}
+                        />
+                      )}
+                    </div>
+                    {connection.lastError && (
+                      <div className="row-more">
+                        <p className="alert alert-info" role="status">
+                          {ui(
+                            msg(
+                              outcomes[
+                                Object.hasOwn(outcomes, connection.lastError)
+                                  ? (connection.lastError as keyof typeof outcomes)
+                                  : 'needs_reauth'
+                              ],
+                            ),
+                          )}
+                        </p>
+                      </div>
                     )}
-                  </p>
-                )}
-                <div className="card-actions">
-                  {connection.mode === 'identity' && state.data.zoomMeetingsEnabled && (
-                    <button
-                      type="button"
-                      className="button button-small"
-                      disabled={!state.data.zoomEnabled || pending !== null}
-                      onClick={() => void connect(connection.id, true)}
-                    >
-                      {t('Authorize Zoom meetings')}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="button button-small"
-                    disabled={!state.data.zoomEnabled || pending !== null}
-                    onClick={() => void connect(connection.id)}
-                  >
-                    {t(pending === connection.id ? 'Working…' : 'Reconnect Zoom')}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button-small"
-                    disabled={
-                      !state.data.zoomEnabled ||
-                      pending !== null ||
-                      (connection.status !== 'active' && connection.status !== 'refreshing')
-                    }
-                    onClick={() => void refresh(connection.id)}
-                  >
-                    {t('Refresh Zoom account')}
-                  </button>
-                  {connection.status !== 'disconnected' && (
-                    <ConfirmAction
-                      label="Disconnect Zoom"
-                      className="button-quiet-danger"
-                      prompt="Disconnect local Zoom access? Pending authorization attempts will also be cancelled. Remove the app separately in Zoom to revoke its grant."
-                      confirmLabel="Disconnect Zoom"
-                      busyLabel="Disconnecting…"
-                      failure="Could not disconnect Zoom."
-                      onConfirm={() => disconnect(connection.id)}
-                    />
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
           {(state.data.zoomEnabled || state.data.data.length > 0) && (
             <p className="muted">
               {t(

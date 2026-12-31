@@ -40,7 +40,7 @@ test('booking times and availability follow the signed-in preferences without ch
   await expect(page.getByRole('heading', { name: 'You’re booked', exact: true })).toBeVisible()
   await app.auditSignIn(true)
   await page.goto(`${app.url}/app/availability`)
-  const schedule = page.locator('.schedule-title-link')
+  const schedule = page.locator('.row-name')
   const path = await schedule.getAttribute('href')
   if (!path) throw new Error('The fixture schedule has no editor link')
   const scheduleId = path.split('/').at(-1)
@@ -119,7 +119,7 @@ test('booking times and availability follow the signed-in preferences without ch
       await expect(when.locator('.when')).toContainText(range)
 
       await page.goto(`${app.url}/app/availability`)
-      await expect(page.locator('.card-main')).toContainText(`Mon–Fri ${summary}`)
+      await expect(page.locator('.row-meta')).toContainText(`Mon–Fri ${summary}`)
       await schedule.click()
       await expect(page.locator('.weekday-toggle')).toHaveText([
         ...weekdays.slice(first),

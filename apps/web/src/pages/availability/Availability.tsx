@@ -74,19 +74,23 @@ export function AvailabilityPage() {
             <h2 id="schedules-heading" className="visually-hidden">
               {t('Your schedules')}
             </h2>
-            <ul className="card-list">
+            <ul
+              className="row-list"
+              // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+              role="list"
+              aria-labelledby="schedules-heading"
+            >
               {state.data.map((schedule) => (
-                <li key={schedule.id} className="card-item">
-                  <ScheduleCard
-                    schedule={schedule}
-                    onDefault={() => {
-                      setStatus(
-                        msg('“{name}” is now your default schedule.', { name: schedule.name }),
-                      )
-                      reload()
-                    }}
-                  />
-                </li>
+                <ScheduleRow
+                  key={schedule.id}
+                  schedule={schedule}
+                  onDefault={() => {
+                    setStatus(
+                      msg('“{name}” is now your default schedule.', { name: schedule.name }),
+                    )
+                    reload()
+                  }}
+                />
               ))}
             </ul>
           </section>
@@ -95,7 +99,7 @@ export function AvailabilityPage() {
   )
 }
 
-function ScheduleCard({ schedule, onDefault }: { schedule: Schedule; onDefault: () => void }) {
+function ScheduleRow({ schedule, onDefault }: { schedule: Schedule; onDefault: () => void }) {
   const { t, ui, locale, formatLocale } = useI18n()
   const preferences = useAdminTimePreferences()
 
@@ -114,7 +118,7 @@ function ScheduleCard({ schedule, onDefault }: { schedule: Schedule; onDefault: 
         }),
       )
       onDefault()
-      // The button goes away; keep focus in this card.
+      // The button goes away; keep focus in this row.
       edit.current?.focus()
     } catch (err) {
       setError(msg('Could not make it the default. {0}', { '0': errorMessage(err) }))
@@ -123,20 +127,22 @@ function ScheduleCard({ schedule, onDefault }: { schedule: Schedule; onDefault: 
   }
 
   return (
-    <>
-      <div className="card-main">
-        <h3 className="card-title">
-          <Link to={schedulePath(schedule.id)} className="schedule-title-link">
+    <li className={schedule.isDefault ? 'row' : 'row row-stack'}>
+      <div className="row-body">
+        <div className="row-title">
+          <Link to={schedulePath(schedule.id)} className="row-name user-content">
             {schedule.name}
           </Link>
           {schedule.isDefault && <span className="badge badge-accent">{t('Default')}</span>}
-        </h3>
-        <p className="muted">{schedule.timeZone.replaceAll('_', ' ')}</p>
-        <p>
-          {summarize(schedule.weeklyHours, locale, preferences, formatLocale ?? browserLocale())}
-        </p>
+        </div>
+        <div className="row-meta row-meta-wrap">
+          <span className="row-long">
+            {summarize(schedule.weeklyHours, locale, preferences, formatLocale ?? browserLocale())}
+          </span>
+          <span>{schedule.timeZone.replaceAll('_', ' ')}</span>
+        </div>
       </div>
-      <div className="card-actions">
+      <div className="row-actions">
         {!schedule.isDefault && (
           <button
             type="button"
@@ -158,10 +164,12 @@ function ScheduleCard({ schedule, onDefault }: { schedule: Schedule; onDefault: 
         </Link>
       </div>
       {error && (
-        <p className="alert alert-error card-error" role="alert">
-          {ui(error)}
-        </p>
+        <div className="row-more">
+          <p className="alert alert-error" role="alert">
+            {ui(error)}
+          </p>
+        </div>
       )}
-    </>
+    </li>
   )
 }

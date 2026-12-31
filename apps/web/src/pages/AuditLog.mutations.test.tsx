@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as react from 'react'
-import { type ComponentType, useCallback, useId, useState } from 'react'
+import { type ComponentType, Fragment, useCallback, useId, useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { useAdminTimePreferences } from '../admin-time-preferences.ts'
 import { api, unwrap } from '../api/client.ts'
@@ -47,6 +47,7 @@ function copy(code: string) {
     RequestError,
     loadProfile,
     BreakableText,
+    Fragment,
     ErrorSummary,
     Field,
     parseWhole,

@@ -342,11 +342,10 @@ describe('MCP connection approval', () => {
         .closest('.page-intro')
         ?.querySelector('.lede'),
     ).not.toBeNull()
-    const item = screen.getByRole('heading', { name: 'Synthetic AI app' }).closest('li')
-    expect(item?.classList.contains('panel')).toBe(true)
-    expect(item?.classList.contains('card')).toBe(false)
+    const item = screen.getByText('Synthetic AI app').closest('li')
+    expect(item?.classList.contains('row')).toBe(true)
     expect(item?.querySelectorAll('wbr').length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke access Synthetic AI app' }))
     expect(await screen.findByText('No connected apps.')).toBeDefined()
     expect(screen.getByRole('link', { name: 'Manage API keys' }).getAttribute('href')).toBe(
       '/app/api-keys',

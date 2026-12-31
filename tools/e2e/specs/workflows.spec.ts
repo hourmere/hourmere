@@ -61,9 +61,9 @@ test('manages workflows with a keyboard and on a narrow team-space screen', asyn
     await remove.press('Enter')
     await main.getByRole('button', { name: copy['Delete workflow'], exact: true }).press('Enter')
     await expect(main.getByText(copy['Workflow deleted.'], { exact: true })).toBeVisible()
-    await expect(main.getByRole('heading', { name: AUDIT_WORKFLOW_NAME, exact: true })).toHaveCount(
-      0,
-    )
+    await expect(
+      main.locator('.row-name').getByText(AUDIT_WORKFLOW_NAME, { exact: true }),
+    ).toHaveCount(0)
   } finally {
     await release()
   }

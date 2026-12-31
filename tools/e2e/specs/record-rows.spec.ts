@@ -2,11 +2,14 @@ import { expect, test } from '../fixtures.ts'
 import {
   expectCompactRows,
   mockApiKeys,
+  mockCalendars,
   mockHostBookings,
+  mockOtherLists,
   mockTeamBookings,
   openInLocale,
   ROW_WIDTHS,
 } from '../record-rows.ts'
+import { widenText } from '../wide-text.ts'
 
 const LOCALES = ['en', 'zh-CN'] as const
 
@@ -57,6 +60,83 @@ for (const locale of LOCALES) {
       // The question has the width of the row instead of a corner of it.
       expect(group.width, `${width}px`).toBeGreaterThan(row.width - 60)
       expect(group.x + group.width, `${width}px`).toBeLessThanOrEqual(row.x + row.width)
+    }
+  })
+
+  test(`the other record lists are compact rows ${locale}`, async ({ page, app }) => {
+    test.setTimeout(90_000)
+    await app.authorizeTeamSession()
+    const me = await (await page.request.get(`${app.url}/api/v1/me`)).json()
+    await mockOtherLists(page, me.organization.id)
+    for (const [path, count, heights] of [
+      ['availability', 2, { 390: 190, 820: 130, 1180: 92 }],
+      ['meeting-polls', 4, { 390: 136, 820: 92, 1180: 72 }],
+      ['workflows', 2, { 390: 136, 820: 150, 1180: 72 }],
+      ['routing-forms', 3, { 390: 120, 820: 92, 1180: 72 }],
+      // Up to four actions in words, which a tablet can need two lines for.
+      ['conferences', 3, { 390: 260, 820: 200, 1180: 130 }],
+      ['connected-apps', 2, { 390: 200, 820: 112, 1180: 92 }],
+    ] as const) {
+      await page.setViewportSize({ width: 820, height: 900 })
+      await openInLocale(page, app, `/app/${path}`, locale)
+      const list = page.locator('.row-list')
+      await expect(list.locator('.row')).toHaveCount(count)
+      await expectCompactRows(
+        page,
+        list,
+        heights,
+        `${path} ${locale}`,
+        !['conferences', 'workflows'].includes(path),
+      )
+    }
+  })
+
+  test(`calendars are rows inside their account's card ${locale}`, async ({ page, app }) => {
+    await app.authorizeTeamSession()
+    await mockCalendars(page)
+    await openInLocale(page, app, '/app/calendars', locale)
+    const list = page.locator('.calendar-list')
+    await expect(list.locator('.row')).toHaveCount(3)
+    await expectCompactRows(page, list, { 390: 136, 820: 92, 1180: 84 }, `calendars ${locale}`)
+
+    // Without anything to explain, a calendar's own settings take one line below it.
+    await openInLocale(page, app, '/app/calendars', locale)
+    await page.setViewportSize({ width: 1180, height: 900 })
+    const settings = list.locator('.row').last().locator('.row-more')
+    expect((await settings.boundingBox())?.height).toBeLessThan(64)
+  })
+
+  test(`daily activity stays a table beside the sidebar ${locale}`, async ({ page, app }) => {
+    await app.authorizeTeamSession()
+    await openInLocale(page, app, '/app/analytics', locale)
+    const table = page.locator('.table-analytics')
+    await expect(table).toBeVisible()
+    for (const wide of [false, true]) {
+      if (wide) await widenText(page)
+      for (const width of ROW_WIDTHS) {
+        await page.setViewportSize({ width, height: 900 })
+        const label = `${width}px${wide ? ' in wide text' : ''}`
+        const drawn = await table.evaluate((element) => ({
+          display: getComputedStyle(element).display,
+          fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          broken: [...element.querySelectorAll('thead th')].flatMap((header) => {
+            const text = header.firstChild
+            if (!(text instanceof Text)) return []
+            return [...text.data.matchAll(/[A-Za-z]+/g)]
+              .filter((word) => {
+                const range = document.createRange()
+                range.setStart(text, word.index)
+                range.setEnd(text, word.index + word[0].length)
+                return range.getClientRects().length > 1
+              })
+              .map(([word]) => word)
+          }),
+        }))
+        expect(drawn.fits, `${label}: no sideways scroll`).toBe(true)
+        if (width === 390) continue
+        expect(drawn.display, label).toBe('table')
+        expect(drawn.broken, `${label}: broken headings`).toEqual([])
+      }
     }
   })
 }

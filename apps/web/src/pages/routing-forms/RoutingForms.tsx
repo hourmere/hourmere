@@ -226,24 +226,35 @@ function RoutingFormList({ organizationId }: { organizationId: string }) {
         <NewRoutingFormLink />
       )}
       {data.length ? (
-        <ul className="card-list plain-list" data-testid="routing-forms-list">
+        <ul
+          className="row-list"
+          // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+          role="list"
+          aria-label={t('Routing forms')}
+          data-testid="routing-forms-list"
+        >
           {data.map((form) => (
-            <li className="panel card-item" key={form.id}>
-              <div className="card-main">
-                <h2 className="card-title">
-                  <Link className="user-content" to={routingFormPath(form.id, organizationId)}>
+            <li className="row" key={form.id}>
+              <div className="row-body">
+                <div className="row-title">
+                  <Link
+                    className="row-name user-content"
+                    to={routingFormPath(form.id, organizationId)}
+                  >
                     {form.title}
                   </Link>
-                </h2>
-                <p className="muted user-content" data-l10n-value="identifier">
-                  {form.slug}
-                </p>
-                {form.publishedVersionId && form.health !== 'ok' && (
-                  <p className="muted">
-                    {t('Published target health')} ·{' '}
-                    {form.health === 'unavailable' ? t('Unavailable') : t('Health unknown')}
-                  </p>
-                )}
+                  {form.publishedVersionId && form.health !== 'ok' && (
+                    <span
+                      className={form.health === 'unavailable' ? 'badge badge-warning' : 'badge'}
+                    >
+                      {t('Published target health')} ·{' '}
+                      {form.health === 'unavailable' ? t('Unavailable') : t('Health unknown')}
+                    </span>
+                  )}
+                </div>
+                <div className="row-meta">
+                  <code data-l10n-value="identifier">{form.slug}</code>
+                </div>
               </div>
             </li>
           ))}
