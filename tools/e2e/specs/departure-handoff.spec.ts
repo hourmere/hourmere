@@ -290,7 +290,7 @@ async function removeDepartingHost(page: Page, url: string) {
 
 async function openSourceBooking(page: Page, removal: Locator) {
   await removal.getByRole('link', { name: 'Review team bookings' }).click()
-  await page.getByRole('button', { name: 'Intro call', exact: true }).click()
+  await page.getByRole('button', { name: / Intro call$/ }).click()
   const handoff = page.getByRole('region', { name: 'Booking handoff' })
   await expect(handoff.getByRole('button', { name: 'Create proposal' })).toHaveCount(0)
   await expect(handoff.getByRole('button', { name: 'Confirm handoff' })).toHaveCount(0)
