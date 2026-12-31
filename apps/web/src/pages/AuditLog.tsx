@@ -689,9 +689,11 @@ function EventRow({
             <span>{t('You')}</span>
           ) : (
             <>
-              <span>
-                {isActorType(actor.type) ? t(ACTOR_TYPES[actor.type]) : <Id>{actor.type}</Id>}
-              </span>
+              {isActorType(actor.type) ? (
+                <span className="nowrap">{t(ACTOR_TYPES[actor.type])}</span>
+              ) : (
+                <Id>{actor.type}</Id>
+              )}
               {actor.id && <Id>{actor.id}</Id>}
             </>
           )}
@@ -708,13 +710,11 @@ function EventRow({
       </td>
       <td data-label={t('Credential')}>
         <div className="table-value audit-cell">
-          <span>
-            {Object.hasOwn(CREDENTIAL_TYPES, credential.type) ? (
-              t(CREDENTIAL_TYPES[credential.type] as MessageKey)
-            ) : (
-              <Id>{credential.type}</Id>
-            )}
-          </span>
+          {Object.hasOwn(CREDENTIAL_TYPES, credential.type) ? (
+            <span className="nowrap">{t(CREDENTIAL_TYPES[credential.type] as MessageKey)}</span>
+          ) : (
+            <Id>{credential.type}</Id>
+          )}
           {credential.apiKeyId && (
             <span>
               {t('Key:')} <Id>{credential.apiKeyId}</Id>
@@ -741,7 +741,7 @@ function EventRow({
       <td data-label={t('Details')}>
         <div className="table-value">
           {details.length === 0 ? (
-            <span className="hint">{t('None')}</span>
+            <span className="hint nowrap">{t('None')}</span>
           ) : (
             <dl className="audit-details">
               {details.map(([key, value]) => (
