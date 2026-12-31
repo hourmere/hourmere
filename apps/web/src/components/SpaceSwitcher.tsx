@@ -39,6 +39,8 @@ export function SpaceSwitcher({ onError }: { onError: (error: UiText | null) => 
     member: t('Member'),
   }
   const currentName = me.organization.personal ? t('Personal') : me.organization.name
+  // A personal space stands for its owner; its translated name would give every one the same mark.
+  const avatarName = me.organization.personal ? me.user.name.trim() || me.user.email : currentName
   const options = [
     { id: null, name: t('Personal'), current: me.organization.personal },
     ...(organizations.status === 'ready'
@@ -213,7 +215,7 @@ export function SpaceSwitcher({ onError }: { onError: (error: UiText | null) => 
         <span
           className="space-avatar"
           aria-hidden="true"
-          data-initial={Array.from(currentName.trim())[0]?.toUpperCase()}
+          data-initial={Array.from(avatarName.trim())[0]?.toUpperCase()}
         />
         <span className="visually-hidden" id={triggerLabelId}>
           {t('Switch space')}

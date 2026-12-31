@@ -231,6 +231,20 @@ describe('admin shell layout', () => {
   })
 
   it.each([
+    ['their name', { name: ' 李伟', email: 'shell@example.com' }, true, '李'],
+    ['their address without a name', { name: ' ', email: 'shell@example.com' }, true, 'S'],
+    ['the name of a team', { name: '李伟', email: 'shell@example.com' }, false, 'R'],
+  ])('marks the current space with the first character of %s', (_, user, personal, initial) => {
+    chooseLanguage('zh-CN')
+    const original = session.me.user
+    session.me.user = { ...original, ...user }
+    session.me.organization = { ...session.me.organization, name: 'Research', personal }
+    shell()
+    expect(document.querySelector<HTMLElement>('.space-avatar')?.dataset.initial).toBe(initial)
+    session.me.user = original
+  })
+
+  it.each([
     ['en', 'Account menu', 'Personal settings', 'Switch space', 'Interface language', 'Sign out'],
     ['zh-CN', '账户菜单', '个人设置', '切换空间', '界面语言', '退出登录'],
   ] as const)(
