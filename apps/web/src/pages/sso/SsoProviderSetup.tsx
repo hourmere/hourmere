@@ -476,7 +476,7 @@ export function ProviderForm({
   }
 
   return (
-    <form className="panel editor" aria-labelledby={formId} onSubmit={submit}>
+    <form className="panel editor form-layout" aria-labelledby={formId} onSubmit={submit}>
       <h3 id={formId} ref={heading} tabIndex={-1}>
         {t(
           provider
@@ -487,8 +487,8 @@ export function ProviderForm({
         )}
       </h3>
       <fieldset className="form-fieldset stack" disabled={busy}>
-        <div className="field-grid">
-          <Field id={`${formId}-display`} label={t('Display name')}>
+        <div className="form-grid">
+          <Field id={`${formId}-display`} className="form-span-3" label={t('Display name')}>
             {(control) => (
               <input
                 {...control}
@@ -501,7 +501,7 @@ export function ProviderForm({
           </Field>
           {protocol === 'oidc' && (
             <>
-              <Field id={`${formId}-issuer`} label={t('Issuer URL')}>
+              <Field id={`${formId}-issuer`} className="form-span-3" label={t('Issuer URL')}>
                 {(control) => (
                   <input
                     {...control}
@@ -514,7 +514,7 @@ export function ProviderForm({
                   />
                 )}
               </Field>
-              <Field id={`${formId}-client-id`} label={t('Client ID')}>
+              <Field id={`${formId}-client-id`} className="form-span-3" label={t('Client ID')}>
                 {(control) => (
                   <input
                     {...control}
@@ -529,11 +529,11 @@ export function ProviderForm({
                 )}
               </Field>
               {provider && (
-                <div className="field">
+                <div className="form-beside form-span-3">
                   <button
                     type="button"
                     className="button"
-                    aria-controls={`${formId}-replace`}
+                    aria-controls={`${formId}-secret`}
                     aria-expanded={replaceSecret}
                     onClick={() => setReplaceSecret(!replaceSecret)}
                   >
@@ -541,26 +541,25 @@ export function ProviderForm({
                   </button>
                 </div>
               )}
-              <div id={`${formId}-replace`} hidden={!!provider && !replaceSecret}>
-                {(!provider || replaceSecret) && (
-                  <Field
-                    id={`${formId}-secret`}
-                    label={t(provider ? 'New client secret' : 'Client secret')}
-                  >
-                    {(control) => (
-                      <input
-                        {...control}
-                        name="clientSecret"
-                        type="password"
-                        autoComplete="new-password"
-                        data-private
-                        required
-                        maxLength={16384}
-                      />
-                    )}
-                  </Field>
-                )}
-              </div>
+              {(!provider || replaceSecret) && (
+                <Field
+                  id={`${formId}-secret`}
+                  className="form-span-3"
+                  label={t(provider ? 'New client secret' : 'Client secret')}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      name="clientSecret"
+                      type="password"
+                      autoComplete="new-password"
+                      data-private
+                      required
+                      maxLength={16384}
+                    />
+                  )}
+                </Field>
+              )}
             </>
           )}
         </div>
@@ -572,9 +571,15 @@ export function ProviderForm({
             {provider && (
               <p className="hint">{t('Leave URLs blank to keep the current settings.')}</p>
             )}
-            <div className="field-grid">
+            <div className="form-grid">
               {endpointFields.map(([name, label]) => (
-                <Field key={name} id={`${formId}-${name}`} label={t(label)} optional>
+                <Field
+                  key={name}
+                  id={`${formId}-${name}`}
+                  className="form-span-3"
+                  label={t(label)}
+                  optional
+                >
                   {(control) => <input {...control} name={name} type="url" maxLength={2048} />}
                 </Field>
               ))}
@@ -584,17 +589,19 @@ export function ProviderForm({
         {availableDomains.length > 0 && (
           <fieldset className="form-fieldset">
             <legend>{t('Associated domains')}</legend>
-            {availableDomains.map(({ id, name }) => (
-              <label key={id} className="checkbox user-content">
-                <input
-                  type="checkbox"
-                  name="domainIds"
-                  value={id}
-                  defaultChecked={initialDomainIds.has(id)}
-                />
-                <span data-l10n-value="identifier">{name}</span>
-              </label>
-            ))}
+            <div className="choice-grid choice-grid-wide">
+              {availableDomains.map(({ id, name }) => (
+                <label key={id} className="user-content">
+                  <input
+                    type="checkbox"
+                    name="domainIds"
+                    value={id}
+                    defaultChecked={initialDomainIds.has(id)}
+                  />
+                  <span data-l10n-value="identifier">{name}</span>
+                </label>
+              ))}
+            </div>
           </fieldset>
         )}
         <div className="form-actions">
@@ -638,18 +645,26 @@ function SamlProviderFields({
           {t('Leave blank to keep saved settings. Import metadata again to replace its settings.')}
         </p>
       )}
-      <Field id={`${formId}-saml-source`} label={t('SAML configuration source')}>
-        {(control) => (
-          <select {...control} value={source} onChange={(event) => setSource(event.target.value)}>
-            <option value="manual">{t('Enter configuration manually')}</option>
-            <option value="xml">{t('Paste identity provider metadata')}</option>
-            <option value="url">{t('Import metadata from a URL')}</option>
-          </select>
-        )}
-      </Field>
-      <div className="field-grid">
+      <div className="form-grid">
+        <Field
+          id={`${formId}-saml-source`}
+          className="form-span-3"
+          label={t('SAML configuration source')}
+        >
+          {(control) => (
+            <select {...control} value={source} onChange={(event) => setSource(event.target.value)}>
+              <option value="manual">{t('Enter configuration manually')}</option>
+              <option value="xml">{t('Paste identity provider metadata')}</option>
+              <option value="url">{t('Import metadata from a URL')}</option>
+            </select>
+          )}
+        </Field>
         {(provider || manual) && (
-          <Field id={`${formId}-entity-id`} label={t('Identity provider entity ID')}>
+          <Field
+            id={`${formId}-entity-id`}
+            className="form-span-3"
+            label={t('Identity provider entity ID')}
+          >
             {(control) => (
               <input
                 {...control}
@@ -665,7 +680,11 @@ function SamlProviderFields({
           </Field>
         )}
         {manual && (
-          <Field id={`${formId}-redirect-url`} label={t('HTTP-Redirect sign-in URL')}>
+          <Field
+            id={`${formId}-redirect-url`}
+            className="form-span-3"
+            label={t('HTTP-Redirect sign-in URL')}
+          >
             {(control) => (
               <input
                 {...control}
@@ -681,6 +700,7 @@ function SamlProviderFields({
         {!provider && (
           <Field
             id={`${formId}-subject-attribute`}
+            className="form-span-3"
             label={t('Subject attribute')}
             hint={t('Leave blank to use the persistent NameID.')}
             optional

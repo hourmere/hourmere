@@ -311,7 +311,12 @@ export function CreateTeamPage() {
         title={t('Create team')}
         lede={t('Choose a name and public address for your team.')}
       />
-      <form className="panel stack" aria-label={t('Create team')} onSubmit={submit} noValidate>
+      <form
+        className="panel stack form-layout"
+        aria-label={t('Create team')}
+        onSubmit={submit}
+        noValidate
+      >
         <ErrorSummary errors={errors} labels={LABELS} message={message} attempt={attempt} />
         <OrganizationContextConflict error={contextError} />
         {created && (
@@ -339,11 +344,16 @@ export function CreateTeamPage() {
           </dl>
         )}
         <fieldset
-          className="form-fieldset stack"
+          className="form-fieldset form-grid"
           disabled={busy || Boolean(uncertain || created)}
           role="presentation"
         >
-          <Field id="teamName" label={t('Team name')} error={errors.teamName}>
+          <Field
+            id="teamName"
+            className="form-span-3"
+            label={t('Team name')}
+            error={errors.teamName}
+          >
             {(props) => (
               <input
                 {...props}
@@ -355,6 +365,7 @@ export function CreateTeamPage() {
           </Field>
           <Field
             id="teamSlug"
+            className="form-span-3"
             label={t('Team public address')}
             error={errors.teamSlug}
             hint={

@@ -59,6 +59,12 @@
   font-weight: 600;
 }
 
+/* Event names are longer than the usual choices. */
+.webhook-events .choice-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr));
+  margin-top: var(--space-2);
+}
+
 .webhook-events input[type="checkbox"],
 .webhook-enabled input[type="checkbox"] {
   min-width: 24px;

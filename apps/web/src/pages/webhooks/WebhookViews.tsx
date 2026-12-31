@@ -201,28 +201,30 @@ function EventChoices({
       <p className="hint" id={hintId}>
         {t('Choose at least one event.')}
       </p>
-      {Object.keys(EVENT_LABELS)
-        .filter(isWebhookEvent)
-        .map((event) => {
-          const checked = events.includes(event)
-          if (event === 'workflow.executed' && !workflowAllowed && !checked) return null
-          return (
-            <label className="checkbox" key={event}>
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={(change) =>
-                  onChange(
-                    change.currentTarget.checked
-                      ? [...events, event]
-                      : events.filter((value) => value !== event),
-                  )
-                }
-              />
-              {t(EVENT_LABELS[event])}
-            </label>
-          )
-        })}
+      <div className="choice-grid">
+        {Object.keys(EVENT_LABELS)
+          .filter(isWebhookEvent)
+          .map((event) => {
+            const checked = events.includes(event)
+            if (event === 'workflow.executed' && !workflowAllowed && !checked) return null
+            return (
+              <label key={event}>
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={(change) =>
+                    onChange(
+                      change.currentTarget.checked
+                        ? [...events, event]
+                        : events.filter((value) => value !== event),
+                    )
+                  }
+                />
+                {t(EVENT_LABELS[event])}
+              </label>
+            )
+          })}
+      </div>
     </fieldset>
   )
 }

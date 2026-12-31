@@ -401,7 +401,7 @@ function PollCreateForm({
 
   return (
     <form
-      className="panel stack meeting-poll-create"
+      className="panel stack form-layout meeting-poll-create"
       data-testid="meeting-poll-create"
       onSubmit={submit}
       noValidate
@@ -417,9 +417,10 @@ function PollCreateForm({
       />
       <fieldset className="form-fieldset stack" disabled={disabled}>
         <legend className="visually-hidden">{t('Create meeting poll')}</legend>
-        <div className="meeting-poll-create-fields">
+        <div className="form-grid">
           <EventTypeSelect
             id="poll-create-event"
+            className="form-span-3"
             eventTypes={events}
             value={event.id}
             onChange={(id) => {
@@ -429,7 +430,7 @@ function PollCreateForm({
               changeLength(next.durationMinutes)
             }}
           />
-          <Field id="poll-create-duration" label={t('Meeting length')}>
+          <Field id="poll-create-duration" className="form-span-3" label={t('Meeting length')}>
             {(control) => (
               <MeetingLengthSelect
                 control={control}
@@ -441,6 +442,7 @@ function PollCreateForm({
           </Field>
           <Field
             id="poll-create-zone"
+            className="form-span-3"
             label={t('Display time zone')}
             error={errors['poll-create-zone']}
           >
@@ -448,7 +450,11 @@ function PollCreateForm({
               <TimeZonePicker control={control} value={zoneInput} onChange={changeZone} />
             )}
           </Field>
-          <Field id="poll-create-date" label={t('Availability date ({zone})', { zone: timeZone })}>
+          <Field
+            id="poll-create-date"
+            className="form-span-3"
+            label={t('Availability date ({zone})', { zone: timeZone })}
+          >
             {(control) => (
               <input
                 {...control}
@@ -480,7 +486,7 @@ function PollCreateForm({
         {selected.length > 0 && (
           <fieldset>
             <legend>{t('Selected times')}</legend>
-            <ul className="plain-list meeting-poll-create-selected">
+            <ul className="choice-list">
               {selected.map((slot) => {
                 const label = pollTimeRange(format, slot.start, slot.end)
                 return (
@@ -505,95 +511,103 @@ function PollCreateForm({
             </ul>
           </fieldset>
         )}
-        <Field
-          id={DEADLINE}
-          label={t('Voting deadline')}
-          hint={t('Leave the event’s minimum notice before the earliest candidate.')}
-          error={errors[DEADLINE]}
-        >
-          {(control) => (
-            <input
-              {...control}
-              required
-              type="datetime-local"
-              value={deadline}
-              onChange={(e) => {
-                setDeadline(e.target.value)
-                setDeadlineOffset('')
-              }}
-            />
-          )}
-        </Field>
-        {deadlineOptions.length > 1 && (
+        <div className="form-grid">
           <Field
-            id="poll-create-deadline-offset"
-            label={t('This local time occurs twice. Choose its UTC offset.')}
+            id={DEADLINE}
+            className="form-span-3"
+            label={t('Voting deadline')}
+            hint={t('Leave the event’s minimum notice before the earliest candidate.')}
+            error={errors[DEADLINE]}
+          >
+            {(control) => (
+              <input
+                {...control}
+                required
+                type="datetime-local"
+                value={deadline}
+                onChange={(e) => {
+                  setDeadline(e.target.value)
+                  setDeadlineOffset('')
+                }}
+              />
+            )}
+          </Field>
+          {deadlineOptions.length > 1 && (
+            <Field
+              id="poll-create-deadline-offset"
+              className="form-span-3"
+              label={t('This local time occurs twice. Choose its UTC offset.')}
+            >
+              {(control) => (
+                <select
+                  {...control}
+                  required
+                  value={deadlineOffset}
+                  onChange={(e) => setDeadlineOffset(e.target.value)}
+                >
+                  <option value="">{t('Choose…')}</option>
+                  {deadlineOptions.map((instant) => (
+                    <option key={instant} value={instant}>
+                      {offsetLabel(timeZone, Date.parse(instant))}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
+        </div>
+        <div className="form-grid">
+          <Field
+            id="poll-create-admission"
+            className="form-span-3"
+            label={t('Admission')}
+            hint={t(
+              admission === 'invited'
+                ? 'Only the people you invite by email can join.'
+                : 'Anyone with the link can request to join without signing in. They must verify their email address to vote.',
+            )}
           >
             {(control) => (
               <select
                 {...control}
-                required
-                value={deadlineOffset}
-                onChange={(e) => setDeadlineOffset(e.target.value)}
+                value={admission}
+                onChange={(e) =>
+                  setAdmission(e.target.value === 'public_link' ? 'public_link' : 'invited')
+                }
               >
-                <option value="">{t('Choose…')}</option>
-                {deadlineOptions.map((instant) => (
-                  <option key={instant} value={instant}>
-                    {offsetLabel(timeZone, Date.parse(instant))}
-                  </option>
-                ))}
+                <option value="invited">{t('Invitation only')}</option>
+                <option value="public_link">{t('Public link')}</option>
               </select>
             )}
           </Field>
-        )}
-        <Field
-          id="poll-create-admission"
-          label={t('Admission')}
-          hint={t(
-            admission === 'invited'
-              ? 'Only the people you invite by email can join.'
-              : 'Anyone with the link can request to join without signing in. They must verify their email address to vote.',
-          )}
-        >
-          {(control) => (
-            <select
-              {...control}
-              value={admission}
-              onChange={(e) =>
-                setAdmission(e.target.value === 'public_link' ? 'public_link' : 'invited')
-              }
-            >
-              <option value="invited">{t('Invitation only')}</option>
-              <option value="public_link">{t('Public link')}</option>
-            </select>
-          )}
-        </Field>
-        <Field
-          id="poll-create-visibility"
-          label={t('Visibility')}
-          hint={
-            <>
-              {t('Voters see their own choices. Hosts can see the roster and individual votes.')}{' '}
-              {visibility === 'aggregate' &&
-                t(
-                  'Verified voters see totals for each time. In small groups, totals can reveal another person’s choices.',
-                )}
-            </>
-          }
-        >
-          {(control) => (
-            <select
-              {...control}
-              value={visibility}
-              onChange={(e) =>
-                setVisibility(e.target.value === 'aggregate' ? 'aggregate' : 'private')
-              }
-            >
-              <option value="private">{t('Private votes')}</option>
-              <option value="aggregate">{t('Share vote totals')}</option>
-            </select>
-          )}
-        </Field>
+          <Field
+            id="poll-create-visibility"
+            className="form-span-3"
+            label={t('Visibility')}
+            hint={
+              <>
+                {t('Voters see their own choices. Hosts can see the roster and individual votes.')}{' '}
+                {visibility === 'aggregate' &&
+                  t(
+                    'Verified voters see totals for each time. In small groups, totals can reveal another person’s choices.',
+                  )}
+              </>
+            }
+          >
+            {(control) => (
+              <select
+                {...control}
+                value={visibility}
+                onChange={(e) =>
+                  setVisibility(e.target.value === 'aggregate' ? 'aggregate' : 'private')
+                }
+              >
+                <option value="private">{t('Private votes')}</option>
+                <option value="aggregate">{t('Share vote totals')}</option>
+              </select>
+            )}
+          </Field>
+        </div>
         <p className="hint">{t('Admission and visibility are fixed after creation.')}</p>
         <p className="hint">
           {t('This poll has 40 places.')}{' '}

@@ -23,6 +23,14 @@
   overflow-wrap: anywhere;
 }
 
+.sso-enforcement > :is(form, .form-fieldset) {
+  margin-top: var(--space-3);
+}
+
+.sso-providers .editor > h3 {
+  margin-top: 0;
+}
+
 .sso-member-methods {
   padding: 0;
   list-style: none;

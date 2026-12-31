@@ -258,8 +258,13 @@ function RuleCondition({
     <fieldset className="form-fieldset questions">
       <legend className="options-label">{name}</legend>
       {errors[path] && <FieldError id={`${path}-error`}>{errors[path]}</FieldError>}
-      <div className="question-fields">
-        <Field id={questionId} label={t('Routing question')} error={errors[questionId]}>
+      <div className="form-grid">
+        <Field
+          id={questionId}
+          className="form-span-3"
+          label={t('Routing question')}
+          error={errors[questionId]}
+        >
           {(props) => (
             <select
               {...props}
@@ -283,7 +288,12 @@ function RuleCondition({
             </select>
           )}
         </Field>
-        <Field id={operatorId} label={t('Comparison')} error={errors[operatorId]}>
+        <Field
+          id={operatorId}
+          className="form-span-3"
+          label={t('Comparison')}
+          error={errors[operatorId]}
+        >
           {(props) => (
             <select
               {...props}
@@ -320,16 +330,16 @@ function RuleCondition({
             </select>
           )}
         </Field>
+        {question && (
+          <ConditionValue
+            condition={condition}
+            question={question}
+            path={path}
+            errors={errors}
+            onChange={onChange}
+          />
+        )}
       </div>
-      {question && (
-        <ConditionValue
-          condition={condition}
-          question={question}
-          path={path}
-          errors={errors}
-          onChange={onChange}
-        />
-      )}
       {removable && (
         <div className="question-actions">
           <button
@@ -375,22 +385,24 @@ function ConditionValue({
       >
         <legend className="options-label">{t('Answers to match')}</legend>
         {errors[id] && <FieldError id={`${id}-error`}>{errors[id]}</FieldError>}
-        {options.map((option, index) => (
-          <label className="checkbox" key={option.id}>
-            <input
-              type="checkbox"
-              checked={selected.has(option.id)}
-              onChange={(event) => {
-                if (event.target.checked) selected.add(option.id)
-                else selected.delete(option.id)
-                onChange({ ...condition, values: [...selected] })
-              }}
-            />
-            <bdi className="user-content">
-              {option.label.trim() || t('Option {number}', { number: index + 1 })}
-            </bdi>
-          </label>
-        ))}
+        <div className="choice-grid">
+          {options.map((option, index) => (
+            <label key={option.id}>
+              <input
+                type="checkbox"
+                checked={selected.has(option.id)}
+                onChange={(event) => {
+                  if (event.target.checked) selected.add(option.id)
+                  else selected.delete(option.id)
+                  onChange({ ...condition, values: [...selected] })
+                }}
+              />
+              <bdi className="user-content">
+                {option.label.trim() || t('Option {number}', { number: index + 1 })}
+              </bdi>
+            </label>
+          ))}
+        </div>
         {unavailable && (
           <div className="question-actions">
             <button
@@ -413,7 +425,7 @@ function ConditionValue({
 
   const id = `${path}.value`
   return (
-    <Field id={id} label={t('Answer to match')} error={errors[id]}>
+    <Field id={id} className="form-span-3" label={t('Answer to match')} error={errors[id]}>
       {(props) =>
         question.type === 'select' ? (
           <select

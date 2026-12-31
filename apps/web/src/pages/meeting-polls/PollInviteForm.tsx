@@ -31,6 +31,7 @@ export function PollInviteForm({
 
   return (
     <form
+      className="form-layout"
       autoComplete="off"
       data-testid="meeting-poll-invite-form"
       onSubmit={(event) => {

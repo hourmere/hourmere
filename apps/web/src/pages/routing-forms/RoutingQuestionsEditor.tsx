@@ -57,9 +57,10 @@ export function RoutingQuestionsEditor({
               <li key={question.id} className="question">
                 <fieldset className="question-card">
                   <legend className="question-legend">{t('Question {number}', { number })}</legend>
-                  <div className="question-fields">
+                  <div className="form-grid">
                     <Field
                       id={`${field}.label`}
+                      className="form-span-3"
                       label={t('Question')}
                       error={errors[`${field}.label`]}
                     >
@@ -76,6 +77,7 @@ export function RoutingQuestionsEditor({
                     </Field>
                     <Field
                       id={`${field}.type`}
+                      className="form-span-3"
                       label={t('Answer type')}
                       error={errors[`${field}.type`]}
                     >

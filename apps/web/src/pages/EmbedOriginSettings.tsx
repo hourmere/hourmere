@@ -145,9 +145,11 @@ function OriginForm({
             />
           )}
         </Field>
-        <button type="submit" className="button button-primary button-wrap">
-          {busy ? t('Saving…') : t('Save origins')}
-        </button>
+        <div>
+          <button type="submit" className="button button-primary button-wrap">
+            {busy ? t('Saving…') : t('Save origins')}
+          </button>
+        </div>
       </fieldset>
       <p role="status">
         {success ? t('Origins saved.') : draft !== saved ? t('Unsaved changes') : ''}

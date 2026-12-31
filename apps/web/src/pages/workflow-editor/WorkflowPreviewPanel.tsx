@@ -50,8 +50,8 @@ export function WorkflowPreviewPanel({
 
   return (
     <section className="panel workflow-fields" aria-label={t('Workflow preview')}>
-      <div className="form-actions">
-        <label className="field">
+      <div className="form-grid">
+        <label className="field form-span-3">
           <span>{t('Preview language')}</span>
           <select
             value={locale}
@@ -65,7 +65,7 @@ export function WorkflowPreviewPanel({
           </select>
         </label>
         {eventTypes.length > 0 && (
-          <label className="field">
+          <label className="field form-span-3">
             <span>{t('Preview event type')}</span>
             <select value={eventTypeId} onChange={(event) => onEventTypeChange(event.target.value)}>
               <option value="">{t('Use the default example')}</option>
@@ -77,9 +77,11 @@ export function WorkflowPreviewPanel({
             </select>
           </label>
         )}
-        <button className="button" type="submit" value="preview" disabled={disabled}>
-          {t('Preview workflow')}
-        </button>
+        <div>
+          <button className="button" type="submit" value="preview" disabled={disabled}>
+            {t('Preview workflow')}
+          </button>
+        </div>
       </div>
       <p className="muted">{t('Preview uses an example booking and sends nothing.')}</p>
       {loading && <p role="status">{t('Generating preview…')}</p>}

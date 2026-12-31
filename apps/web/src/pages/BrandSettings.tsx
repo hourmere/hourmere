@@ -211,100 +211,112 @@ function BrandForm({
         </p>
       )}
       <fieldset className="form-fieldset stack" disabled={busy || stale}>
-        {access.update && (
-          <>
-            <Field
-              id="brand-colour"
-              label={t('Primary colour')}
-              hint={t('Enter a colour in #RRGGBB format, or leave it empty to clear it.')}
-            >
-              {(props) => (
-                <input
-                  {...props}
-                  value={colour}
-                  maxLength={7}
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  onChange={(event) => {
-                    setColour(event.target.value)
-                    setSuccess(false)
-                  }}
-                />
-              )}
-            </Field>
-            <p className="hint">
-              {t(
-                'Black or white button text is selected automatically for at least 4.5:1 contrast. Contrast against white (#FFFFFF) is reported separately.',
-              )}
-            </p>
-          </>
-        )}
-        {access.upload && (
-          <>
-            <Field
-              id="brand-logo"
-              label={t('Brand logo')}
-              hint={t(
-                'Choose a valid PNG, JPEG or WebP image up to 512 KiB and 2048 × 2048 pixels. SVG and animated images are not supported.',
-              )}
-            >
-              {(props) => (
-                <input
-                  {...props}
-                  ref={fileInput}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(event) => {
-                    setFile(event.target.files?.[0] ?? null)
-                    setSuccess(false)
-                  }}
-                />
-              )}
-            </Field>
-            <p className="hint">
-              {t(
-                'Logos are converted to PNG, at most 512 pixels on the longest side and 64 KiB. Smaller images are not enlarged.',
-              )}
-            </p>
-          </>
-        )}
+        <div className="form-grid form-grid-dense">
+          {access.update && (
+            <>
+              <Field
+                id="brand-colour"
+                className="form-span-3"
+                label={t('Primary colour')}
+                hint={t('Enter a colour in #RRGGBB format, or leave it empty to clear it.')}
+              >
+                {(props) => (
+                  <input
+                    {...props}
+                    value={colour}
+                    maxLength={7}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    onChange={(event) => {
+                      setColour(event.target.value)
+                      setSuccess(false)
+                    }}
+                  />
+                )}
+              </Field>
+              <p className="hint">
+                {t(
+                  'Black or white button text is selected automatically for at least 4.5:1 contrast. Contrast against white (#FFFFFF) is reported separately.',
+                )}
+              </p>
+            </>
+          )}
+          {access.upload && (
+            <>
+              <Field
+                id="brand-logo"
+                className="form-span-3"
+                label={t('Brand logo')}
+                hint={t(
+                  'Choose a valid PNG, JPEG or WebP image up to 512 KiB and 2048 × 2048 pixels. SVG and animated images are not supported.',
+                )}
+              >
+                {(props) => (
+                  <input
+                    {...props}
+                    ref={fileInput}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(event) => {
+                      setFile(event.target.files?.[0] ?? null)
+                      setSuccess(false)
+                    }}
+                  />
+                )}
+              </Field>
+              <p className="hint">
+                {t(
+                  'Logos are converted to PNG, at most 512 pixels on the longest side and 64 KiB. Smaller images are not enlarged.',
+                )}
+              </p>
+            </>
+          )}
+        </div>
         {logo && <p>{t('A logo is saved for this space.')}</p>}
-        {((access.update && logo) || file) && (
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              setLogo(access.update ? null : saved.brandLogo)
-              setFile(null)
-              if (fileInput.current) fileInput.current.value = ''
-              setSuccess(false)
-            }}
-          >
-            {t(access.update ? 'Remove logo' : 'Cancel')}
+        {(access.update || file) && (
+          <div className="button-row">
+            {((access.update && logo) || file) && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setLogo(access.update ? null : saved.brandLogo)
+                  setFile(null)
+                  if (fileInput.current) fileInput.current.value = ''
+                  setSuccess(false)
+                }}
+              >
+                {t(access.update ? 'Remove logo' : 'Cancel')}
+              </button>
+            )}
+            {access.update && (
+              <>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={!colour && !logo && !file}
+                  onClick={() => {
+                    setColour('')
+                    setLogo(null)
+                    setFile(null)
+                    if (fileInput.current) fileInput.current.value = ''
+                    setSuccess(false)
+                  }}
+                >
+                  {t('Reset to default')}
+                </button>
+                <p className="hint">
+                  {t('Reset clears the logo and colour when you save branding.')}
+                </p>
+              </>
+            )}
+          </div>
+        )}
+        <div>
+          <button type="submit" className="button button-primary" disabled={!dirty}>
+            {busy ? t('Saving…') : t('Save branding')}
           </button>
-        )}
-        {access.update && (
-          <>
-            <button
-              type="button"
-              className="button"
-              disabled={!colour && !logo && !file}
-              onClick={() => {
-                setColour('')
-                setLogo(null)
-                setFile(null)
-                if (fileInput.current) fileInput.current.value = ''
-                setSuccess(false)
-              }}
-            >
-              {t('Reset to default')}
-            </button>
-            <p className="hint">{t('Reset clears the logo and colour when you save branding.')}</p>
-          </>
-        )}
-        <button type="submit" className="button button-primary" disabled={!dirty}>
-          {busy ? t('Saving…') : t('Save branding')}
-        </button>
+        </div>
       </fieldset>
       <BrandPreviews
         organizationId={organizationId}

@@ -156,7 +156,7 @@ export function SsoDomainSetup({
     <>
       <section className="panel" aria-labelledby={formId} hidden={!addsTrust}>
         <h2 id={formId}>{t('DNS verification')}</h2>
-        <form className="stack sso-domain-form" onSubmit={submit}>
+        <form className="stack form-layout sso-domain-form" onSubmit={submit}>
           <Field
             id={`${formId}-name`}
             label={t('Domain name')}
