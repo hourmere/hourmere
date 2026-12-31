@@ -1,3 +1,4 @@
+import { watchEmbeds } from '../embed-diagnostics.ts'
 import { revealEventSetting } from '../event-settings.ts'
 import { expect, fillInvitee, pickSlot, test, waitUntilAtRest } from '../fixtures.ts'
 
@@ -37,12 +38,15 @@ test('a collective popup embeds the shared slots and records both hosts with sou
   page,
   app,
 }) => {
+  const embeds = watchEmbeds(page)
   await page.goto(`${app.parentUrl}/collective`)
   await page.getByRole('button', { name: 'Book a meeting', exact: true }).click()
   const frame = page.getByRole('dialog').locator('iframe').contentFrame()
-  await expect(
-    frame.getByRole('heading', { name: 'Collective fixture call', exact: true }),
-  ).toBeVisible()
+  await embeds.explain(() =>
+    expect(
+      frame.getByRole('heading', { name: 'Collective fixture call', exact: true }),
+    ).toBeVisible(),
+  )
   // The iframe scope keeps private booking capabilities inside the application frame.
   for (let month = 0; month < 4; month++) {
     await expect(frame.locator('.calendar-grid[aria-busy="true"]')).toHaveCount(0)
