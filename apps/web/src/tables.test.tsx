@@ -158,21 +158,24 @@ describe.each(['en', 'zh-CN'] as const)('table card markup in %s', (language) =>
         }),
     })
     renderApp('/app/api-keys')
-    await screen.findByRole('rowheader', { name: longName })
-    expectCardMarkup(
-      screen.getByRole('table'),
-      'api-keys',
+    const list = await screen.findByRole('list', { name: zh ? '你的密钥' : 'Your keys' })
+    const row = within(list).getByRole('listitem')
+    expect(row.querySelector('.row-name')?.textContent).toBe(longName)
+    // Each detail keeps the name its column had, for people who cannot tell it from its place.
+    expect(
+      [...(row.querySelector('.row-meta')?.children ?? [])].map((detail) =>
+        detail.firstElementChild?.textContent?.trim(),
+      ),
+    ).toEqual(
       zh
-        ? ['密钥', '组织', '权限范围', '创建时间', '上次使用', '到期时间']
-        : ['Key', 'Organization', 'Scope', 'Created', 'Last used', 'Expires'],
+        ? ['密钥', '权限范围', '组织', '创建时间', '上次使用', '到期时间']
+        : ['Key', 'Scope', 'Organization', 'Created', 'Last used', 'Expires'],
     )
-    // Key prefix, dates and the revoke button shrink; the name and organization may break.
-    expectCellKinds(screen.getByRole('table'), {
-      userContent: [0, 2],
-      nowrap: [1],
-      fit: [1, 4, 5, 6, 7],
-    })
-    expect(screen.getByRole('button', { name: new RegExp(zh ? '撤销' : 'Revoke') })).toBeDefined()
+    const buttons = within(row).getAllByRole('button')
+    expect(within(row).getAllByRole('button', { name: new RegExp(longName) })).toEqual(buttons)
+    expect(
+      within(row).getByRole('button', { name: new RegExp(zh ? '撤销' : 'Revoke') }),
+    ).toBeDefined()
   })
 
   it('applies the same labeled card pattern to the daily activity table', async () => {

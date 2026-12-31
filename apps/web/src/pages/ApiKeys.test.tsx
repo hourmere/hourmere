@@ -113,9 +113,18 @@ function keyServer(
   }
 }
 
-const table = () => screen.findByRole('table')
+const list = () => screen.findByRole('list', { name: /^(Your keys|你的密钥)$/ })
 const rowFor = async (name: string) =>
-  (await within(await table()).findByRole('rowheader', { name: new RegExp(name) })).closest('tr')
+  (await within(await list()).findByText(new RegExp(name), { selector: '.row-name *' })).closest(
+    'li',
+  )
+/** A detail of a row by the name its table column used to have. */
+const factIn = (row: Element | null, label: string) => {
+  const fact = [...(row?.querySelectorAll('.row-meta > span') ?? [])].find(
+    (item) => item.firstElementChild?.textContent === `${label} `,
+  )
+  return fact?.textContent?.slice(label.length + 1)
+}
 
 describe('the API keys page', () => {
   it('requires a separate, scope-specific review to issue a key with renewed team access', async () => {
@@ -289,9 +298,7 @@ describe('the API keys page', () => {
         },
       })
       const row = await rowFor('Scoped agent')
-      expect(
-        row?.querySelector(`[data-label="${locale === 'en' ? 'Scope' : '权限范围'}"]`)?.textContent,
-      ).toContain(expected)
+      expect(factIn(row, locale === 'en' ? 'Scope' : '权限范围')).toContain(expected)
     },
   )
 
@@ -299,7 +306,7 @@ describe('the API keys page', () => {
     const user = userEvent.setup()
     const api = keyServer()
     renderApp('/app/api-keys')
-    await table()
+    await list()
     await user.click(
       screen.getByRole('button', { name: 'Create a replacement for Claude Desktop' }),
     )
@@ -355,9 +362,7 @@ describe('the API keys page', () => {
       ])
       renderApp('/app/api-keys')
       const scopeIn = async (name: string) =>
-        (await rowFor(name))?.querySelector(
-          `[data-label="${locale === 'en' ? 'Scope' : '权限范围'}"]`,
-        )?.textContent
+        factIn(await rowFor(name), locale === 'en' ? 'Scope' : '权限范围')
       expect(await scopeIn('Legacy full')).toContain(
         locale === 'en' ? 'Full account access' : '账户完整访问权限',
       )
@@ -430,8 +435,8 @@ describe('the API keys page', () => {
       })
       expect(api.to('POST /api/auth/api-key/update')).toHaveLength(0)
       expect(api.to('POST /api/auth/api-key/delete')).toHaveLength(0)
-      const rows = within(await table()).getAllByRole('row')
-      expect(rows).toHaveLength(3)
+      const rows = within(await list()).getAllByRole('listitem')
+      expect(rows).toHaveLength(2)
       const reminder =
         locale === 'en'
           ? 'After testing the new key, revoke the old key “Claude Desktop” (hm_Old…).'
@@ -454,14 +459,14 @@ describe('the API keys page', () => {
       const revokeOld = screen.getByRole('button', {
         name: locale === 'en' ? 'Revoke Claude Desktop' : '撤销 Claude Desktop',
       })
-      const oldRow = revokeOld.closest('tr') as HTMLElement
+      const oldRow = revokeOld.closest('li') as HTMLElement
       expect(oldRow.id).toBe(`api-key-${existing.id}`)
       expect(within(oldRow).getByRole('status').textContent).toBe(reminder)
       const newRow = screen
         .getByRole('button', {
           name: locale === 'en' ? `Revoke ${replacementName}` : `撤销 ${replacementName}`,
         })
-        .closest('tr') as HTMLElement
+        .closest('li') as HTMLElement
       expect(within(newRow).queryByRole('status')).toBeNull()
       expect(document.body.innerHTML.includes(SECRET)).toBe(false)
       await user.click(revokeOld)
@@ -508,7 +513,7 @@ describe('the API keys page', () => {
         },
       ])
       renderApp('/app/api-keys')
-      await table()
+      await list()
       await user.click(
         screen.getByRole('button', { name: 'Create a replacement for Claude Desktop' }),
       )
@@ -538,7 +543,7 @@ describe('the API keys page', () => {
       const suffix = locale === 'en' ? ' (replacement)' : '（替换）'
       const api = keyServer([{ ...existing, name: originalName }])
       renderApp('/app/api-keys')
-      await table()
+      await list()
       await user.click(
         screen.getByRole('button', {
           name:
@@ -578,7 +583,7 @@ describe('the API keys page', () => {
         : `a${'😀'.repeat(15)}`
       const api = keyServer([{ ...existing, name: originalName }])
       renderApp('/app/api-keys')
-      await table()
+      await list()
       await user.click(
         screen.getByRole('button', {
           name: (label) => label.startsWith(locale === 'en' ? 'Create a replacement for ' : '为 '),
@@ -611,7 +616,7 @@ describe('the API keys page', () => {
       const originalName = `${'A'.repeat(API_KEY_NAME_MAX_LENGTH - suffix.length)}${suffix}`
       keyServer([{ ...existing, name: originalName }])
       renderApp('/app/api-keys')
-      await table()
+      await list()
       await user.click(
         screen.getByRole('button', {
           name:
@@ -642,7 +647,7 @@ describe('the API keys page', () => {
         },
       ])
       renderApp('/app/api-keys')
-      await table()
+      await list()
       if (field === 'name' || field === 'all')
         await user.type(screen.getByLabelText('Name'), 'Unfinished agent')
       if (field === 'expiry' || field === 'all')
@@ -697,7 +702,7 @@ describe('the API keys page', () => {
       },
     ])
     renderApp('/app/api-keys')
-    await table()
+    await list()
     const first = screen.getByRole('button', { name: 'Create a replacement for Claude Desktop' })
     await user.click(first)
     expect(confirm).not.toHaveBeenCalled()
@@ -743,7 +748,7 @@ describe('the API keys page', () => {
       'POST /api/auth/api-key/create': () => pending.response,
     })
     renderApp('/app/api-keys')
-    await table()
+    await list()
     await user.type(screen.getByLabelText('Name'), 'Pending agent')
     await user.click(screen.getByRole('button', { name: 'Create key' }))
     const replace = screen.getByRole<HTMLButtonElement>('button', {
@@ -770,7 +775,7 @@ describe('the API keys page', () => {
     const user = userEvent.setup()
     const api = keyServer()
     renderApp('/app/api-keys')
-    await table()
+    await list()
     await user.click(
       screen.getByRole('button', { name: 'Create a replacement for Claude Desktop' }),
     )
@@ -877,8 +882,8 @@ describe('the API keys page', () => {
     await screen.findByRole('heading', { name: 'API 密钥', level: 1 })
     expect(screen.getByLabelText('名称')).toBeDefined()
     const row = await rowFor(existing.name as string)
-    expect(row?.querySelector('[data-label="上次使用"]')?.textContent).toBe('从未使用')
-    expect(row?.querySelector('[data-label="到期时间"]')?.textContent).toBe('永不到期')
+    expect(factIn(row, '上次使用')).toBe('从未使用')
+    expect(factIn(row, '到期时间')).toBe('永不到期')
     const hint = document.getElementById(
       screen.getByLabelText('名称').getAttribute('aria-describedby') ?? '',
     )
@@ -919,7 +924,7 @@ describe('the API keys page', () => {
         }).format(new Date(iso))
         expect(time?.getAttribute('title')).toBe(full)
         expect(time?.classList.contains('date-time')).toBe(true)
-        expect(time?.closest('td')?.classList.contains('nowrap')).toBe(false)
+        expect(time?.closest('.row-meta-wrap')).not.toBeNull()
         expect([...(time?.querySelectorAll('span') ?? [])].map((part) => part.textContent)).toEqual(
           [
             new Intl.DateTimeFormat(locale, { calendar: 'gregory', dateStyle: 'medium' }).format(
@@ -974,7 +979,7 @@ describe('the API keys page', () => {
     const user = userEvent.setup()
     const api = keyServer()
     renderApp('/app/api-keys')
-    await table()
+    await list()
 
     await user.type(screen.getByLabelText('Name'), 'CI deploy bot')
     await user.selectOptions(screen.getByLabelText('Expires'), 'In 90 days')
@@ -1094,7 +1099,7 @@ describe('the API keys page', () => {
       }
       const listed = await rowFor('MCP agent')
       expect(listed?.innerHTML.includes(SECRET)).toBe(false)
-      expect(screen.getAllByRole('table')).toHaveLength(1)
+      expect(screen.getAllByRole('list', { name: /^(Your keys|你的密钥)$/ })).toHaveLength(1)
       await user.click(screen.getByRole('button', { name: labels.saved }))
       expect(document.body.innerHTML.includes(SECRET)).toBe(false)
       expect(document.body.textContent?.includes(SECRET)).toBe(false)
@@ -1163,7 +1168,7 @@ describe('the API keys page', () => {
     const user = userEvent.setup()
     const api = keyServer()
     renderApp('/app/api-keys')
-    await table()
+    await list()
     await user.type(screen.getByLabelText('Name'), 'Confirmed key')
     await user.click(screen.getByRole('button', { name: 'Create key' }))
     await waitFor(() => expect(api.to('GET /api/auth/api-key/list')).toHaveLength(2))
@@ -1173,7 +1178,7 @@ describe('the API keys page', () => {
     await user.click(screen.getByRole('button', { name: 'Revoke Claude Desktop' }))
     await user.click(screen.getByRole('button', { name: 'Revoke key' }))
     await screen.findByText('You have no API keys yet.')
-    expect(screen.queryByRole('rowheader', { name: 'Confirmed key' })).toBeNull()
+    expect(screen.queryByText('Confirmed key')).toBeNull()
   })
 
   it.each(['http://[::1]:4318', "https://quote'$USER.example"])(
@@ -1324,10 +1329,7 @@ describe('the API keys page', () => {
       },
     ])
     renderApp('/app/api-keys')
-    const organizationIn = async (name: string) =>
-      within((await rowFor(name)) as HTMLElement).getByText(
-        (_, el) => el?.getAttribute('data-label') === 'Organization',
-      ).textContent
+    const organizationIn = async (name: string) => factIn(await rowFor(name), 'Organization')
     expect(await organizationIn('Claude Desktop')).toBe(ME.organization.name)
     expect(await organizationIn('Team bot')).toBe('Acme')
     expect(await organizationIn('Old bot')).toBe('An organization you have left')
@@ -1407,7 +1409,7 @@ describe('the API keys page', () => {
     const user = userEvent.setup()
     const api = keyServer()
     renderApp('/app/api-keys')
-    await table()
+    await list()
 
     await user.click(screen.getByRole('button', { name: 'Revoke Claude Desktop' }))
     const confirm = screen.getByRole('group', { name: /Revoke “Claude Desktop”\?/ })
@@ -1427,7 +1429,7 @@ describe('the API keys page', () => {
     const user = userEvent.setup()
     const api = keyServer()
     renderApp('/app/api-keys')
-    await table()
+    await list()
 
     await user.click(screen.getByRole('button', { name: 'Revoke Claude Desktop' }))
     expect(screen.getByRole('group', { name: /Revoke “Claude Desktop”\?/ })).toBeDefined()
@@ -1620,7 +1622,7 @@ describe('the API keys page', () => {
     const user = userEvent.setup()
     const api = keyServer()
     renderApp('/app/api-keys')
-    await table()
+    await list()
 
     await user.click(screen.getByRole('button', { name: 'Revoke Claude Desktop' }))
     await user.keyboard('{Enter}') // focus is on Cancel

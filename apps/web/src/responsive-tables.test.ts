@@ -49,13 +49,6 @@ describe('responsive table CSS contract', () => {
     expect(rule(styles, '.table .actions')).toContain('width: 1%;')
     // The revoke confirmation inside an action cell still wraps its sentence.
     expect(rule(styles, '.table .confirm')).toContain('white-space: normal;')
-    // User-content columns share the remaining width in fixed proportions.
-    for (const [selector, width] of [
-      ['.table-api-keys thead th:nth-child(1)', '24%'],
-      ['.table-api-keys thead th:nth-child(3)', '16%'],
-    ]) {
-      expect(rule(styles, selector ?? '')).toContain(`width: ${width};`)
-    }
     // No column of a short kind is given a fixed width that could squeeze a date.
     expect(styles).not.toMatch(
       /\.table-[a-z-]+ thead th:nth-child\(\d\) \{\n {2}width: \d+(\.\d+)?rem;/,
@@ -71,7 +64,7 @@ describe('responsive table CSS contract', () => {
 
   it.each([
     ['not (min-width: 400px)', '.table'],
-    ['(min-width: 400px) and (not (min-width: 880px))', ':is(.table-api-keys, .table-audit-log)'],
+    ['(min-width: 400px) and (not (min-width: 880px))', '.table-audit-log'],
   ])('uses aligned title-first cards when %s', (condition, selector) => {
     const card = container(condition)
     expect(rule(card, `${selector} tbody tr`)).toContain('display: flex;')

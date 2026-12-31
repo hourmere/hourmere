@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from 'react'
 import { isReadOnlyBooking } from '../../api/booking-policy.ts'
+import { RowFact } from '../../components/RowFact.tsx'
 import { UserContentList } from '../../components/UserContent.tsx'
 import type { zoned } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
@@ -59,7 +60,7 @@ export function BookingRow({
   const guests = booking.attendees.length - 1
 
   return (
-    <li className="row booking-row">
+    <li className="row row-stack booking-row">
       {select}
       <div className="row-body">
         <div className="row-title">
@@ -91,14 +92,13 @@ export function BookingRow({
             {event}
           </span>
           {hosts && (
-            <span className="booking-hosts">
-              <span className={hosts.length ? 'visually-hidden' : undefined}>{t('Hosts')} </span>
+            <RowFact label={t('Hosts')} showLabel={hosts.length === 0} className="booking-hosts">
               {hosts.length ? (
                 <UserContentList values={hosts.map((host) => host.name)} />
               ) : (
                 t('None')
               )}
-            </span>
+            </RowFact>
           )}
           {invitee && (
             <span className={hosts ? 'booking-email row-spare' : 'booking-email'}>

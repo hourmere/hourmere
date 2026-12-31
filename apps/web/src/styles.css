@@ -1008,15 +1008,6 @@ input[readonly] {
   margin-inline-start: calc(1.5rem + var(--space-2));
 }
 
-.api-key-replacement {
-  margin-bottom: var(--space-2);
-  white-space: normal;
-}
-
-.api-key-replacement .hint {
-  margin-top: var(--space-1);
-}
-
 @media (min-width: 640px) {
   .form-row {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
@@ -1550,25 +1541,6 @@ input[readonly] {
   padding-left: var(--space-4);
 }
 
-.table-api-keys thead th:nth-child(1) {
-  width: 24%;
-}
-
-.table-api-keys thead th:nth-child(3) {
-  width: 16%;
-}
-
-@container data-table (min-width: 880px) {
-  .table-api-keys :is(th, td) {
-    padding-inline: var(--space-2);
-  }
-
-  .table-api-keys thead .nowrap {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
 .date-time {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1581,15 +1553,6 @@ input[readonly] {
 
 .table-value {
   min-width: 0;
-}
-
-/* Match card tables' breakpoint so native caption sizing cannot squeeze their captions. */
-@container data-table not (min-width: 880px) {
-  .table-api-keys caption {
-    display: block;
-    width: 100%;
-    padding-inline: var(--space-3);
-  }
 }
 
 /* Negated min-width keeps upper bounds exclusive, including fractional CSS widths. */
@@ -1716,12 +1679,12 @@ input[readonly] {
 /* Keep table mode at the current shell’s 896px maximum content width. */
 @container data-table (min-width: 400px) and (not (min-width: 880px)) {
   /* Hidden headers retain semantics without overflowing their clipped box. */
-  :is(.table-api-keys, .table-audit-log) thead th {
+  .table-audit-log thead th {
     overflow: hidden;
     clip-path: inset(50%);
   }
 
-  :is(.table-api-keys, .table-audit-log) thead {
+  .table-audit-log thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1729,70 +1692,70 @@ input[readonly] {
     clip-path: inset(50%);
   }
 
-  :is(.table-api-keys, .table-audit-log),
-  :is(.table-api-keys, .table-audit-log) tbody,
-  :is(.table-api-keys, .table-audit-log) tr,
-  :is(.table-api-keys, .table-audit-log) th,
-  :is(.table-api-keys, .table-audit-log) td {
+  .table-audit-log,
+  .table-audit-log tbody,
+  .table-audit-log tr,
+  .table-audit-log th,
+  .table-audit-log td {
     display: block;
   }
 
-  :is(.table-api-keys, .table-audit-log) tbody tr {
+  .table-audit-log tbody tr {
     display: flex;
     flex-direction: column;
     padding: var(--space-3) 0;
     border-bottom: 1px solid var(--border);
   }
 
-  :is(.table-api-keys, .table-audit-log) tbody tr:last-child {
+  .table-audit-log tbody tr:last-child {
     border-bottom: 0;
   }
 
-  :is(.table-api-keys, .table-audit-log) th,
-  :is(.table-api-keys, .table-audit-log) td {
+  .table-audit-log th,
+  .table-audit-log td {
     padding: var(--space-1) var(--space-4);
     border: 0;
   }
 
-  :is(.table-api-keys, .table-audit-log) td[data-label] {
+  .table-audit-log td[data-label] {
     display: grid;
     grid-template-columns: 6.5rem minmax(0, 1fr);
     gap: var(--space-3);
   }
 
-  :is(.table-api-keys, .table-audit-log) td[data-label]::before {
+  .table-audit-log td[data-label]::before {
     color: var(--muted);
     white-space: normal;
     content: attr(data-label);
   }
 
-  :is(.table-api-keys, .table-audit-log) :is(.fit, .actions) {
+  .table-audit-log :is(.fit, .actions) {
     width: auto;
   }
 
-  :is(.table-api-keys, .table-audit-log) th[scope="row"] {
+  .table-audit-log th[scope="row"] {
     order: -1;
     font-size: var(--text-md);
   }
 
-  :is(.table-api-keys, .table-audit-log) .actions,
-  :is(.table-api-keys, .table-audit-log) .confirm,
-  :is(.table-api-keys, .table-audit-log) .confirm-buttons {
+  .table-audit-log .actions,
+  .table-audit-log .confirm,
+  .table-audit-log .confirm-buttons {
     justify-content: flex-start;
     justify-items: start;
     margin-left: 0;
     text-align: left;
   }
 
-  :is(.table-api-keys, .table-audit-log) .actions {
+  .table-audit-log .actions {
     padding-top: var(--space-2);
   }
 
-  :is(.table-api-keys, .table-audit-log) .badge {
+  .table-audit-log .badge {
     margin: 0;
   }
 
-  :is(.table-api-keys, .table-audit-log) .confirm {
+  .table-audit-log .confirm {
     min-width: 0;
     max-width: 100%;
   }
@@ -1829,7 +1792,10 @@ input[readonly] {
  * `row-meta-wrap` lets whole details move to a further line instead of shrinking, for rows whose
  * details must stay readable; a detail longer than the line still ends in an ellipsis.
  * `row-select` before `row-body` holds a checkbox, or its room where a row has none. `row-more`
- * after `row-actions` is a full-width line below the row, for lists and messages.
+ * after `row-actions` is a full-width line below the row, for lists and messages. `row-stack` on
+ * the row moves its actions below the text in a narrow list, for actions that are words rather
+ * than icons. `row-spread` puts the actions beside the name alone and gives the details the
+ * whole row, for records with many details.
  *
  * The name and the path extend their targets over the row's own padding, away from each other.
  * To a finger, the name answers over the whole text side of the row, except where another link or
@@ -2151,6 +2117,95 @@ button.row-name {
 .row-more > .alert {
   margin-block: var(--space-1);
 }
+
+/* A name that opens nothing takes no part in the row's target. */
+span.row-name::after {
+  content: none;
+}
+
+/* Asking to confirm in place takes a line of its own, so that the question is not squeezed. */
+.row:has(> .row-actions > .confirm) {
+  flex-wrap: wrap;
+}
+
+.row-actions:has(> .confirm) {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2) 0;
+}
+
+.row-actions > .confirm {
+  flex: 1 0 100%;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: none;
+  margin-inline-start: 0;
+  justify-items: stretch;
+  padding-inline-end: var(--space-1);
+  text-align: start;
+}
+
+.row-meta code {
+  font-size: var(--text-xs);
+}
+
+/* Many details below, several worded actions beside the name: each gets the width it needs. */
+@container row-list (min-width: 520px) {
+  .row-spread {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--space-3);
+  }
+
+  .row-spread > .row-body {
+    display: contents;
+  }
+
+  .row-spread > .row-actions {
+    grid-area: 1 / 2;
+  }
+
+  .row-spread > .row-body > :not(.row-title) {
+    grid-column: 1 / -1;
+  }
+
+  .row-spread:has(> .row-actions > .confirm) > .row-actions {
+    display: contents;
+  }
+
+  .row-spread > .row-actions > .button {
+    grid-area: 1 / 2;
+  }
+
+  .row-spread > .row-actions > .confirm {
+    grid-column: 1 / -1;
+    margin-block-start: var(--space-2);
+  }
+}
+
+/* A phone gives the text the whole width, and actions in words a line of their own. */
+@container row-list not (min-width: 520px) {
+  .row-stack {
+    flex-wrap: wrap;
+  }
+
+  .row-stack > .row-actions {
+    margin-inline-start: auto;
+  }
+
+  .row-stack:has(> .row-actions) > .row-body {
+    flex-basis: calc(100% - var(--space-2));
+  }
+
+  .row-stack > .row-select + .row-body {
+    flex-basis: calc(100% - 50px);
+  }
+
+  .row-stack > .row-select ~ .row-more {
+    padding-inline-start: calc(24px + var(--space-2));
+  }
+}
 /* ===== End of compact list rows ===== */
 
 /* Bookings in the host's and the team's lists */
@@ -2163,29 +2218,6 @@ button.row-name {
   color: var(--muted);
   font-size: var(--text-xs);
   white-space: nowrap;
-}
-
-/* A phone gives the text the whole width, and the worded action a line of its own. */
-@container row-list not (min-width: 520px) {
-  .booking-row {
-    flex-wrap: wrap;
-  }
-
-  .booking-row > .row-actions {
-    margin-inline-start: auto;
-  }
-
-  .booking-row:has(> .row-actions) > .row-body {
-    flex-basis: calc(100% - var(--space-2));
-  }
-
-  .booking-row > .row-select + .row-body {
-    flex-basis: calc(100% - 50px);
-  }
-
-  .booking-row > .row-select ~ .row-more {
-    padding-inline-start: calc(24px + var(--space-2));
-  }
 }
 
 /* Between a phone's extra line and a wide row's room, the address waits in the details. */

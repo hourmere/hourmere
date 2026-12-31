@@ -35,16 +35,23 @@ function rowProblems(list: Element, maxHeight: number): string[] {
     const middles = controls.map(({ top, bottom }) => (top + bottom) / 2)
     if (middles.length && Math.max(...middles) - Math.min(...middles) > 2)
       problems.push(`${label} has its controls on several lines`)
-    const body = row.querySelector('.row-body')?.getBoundingClientRect()
-    if (!body || body.width < 120) problems.push(`${label} leaves ${body?.width}px for its text`)
-    for (const { left, right, top, bottom } of controls) {
-      if (right > outer.right + 0.5) problems.push(`${label} has a control outside the list`)
+    // The body itself has no box where its parts are laid out one by one.
+    const parts = [...row.querySelectorAll('.row-title, .row-meta, .row-note')].map((part) =>
+      part.getBoundingClientRect(),
+    )
+    const right = Math.max(...parts.map((part) => part.right))
+    if (parts.some(({ width }) => width < 120)) problems.push(`${label} squeezes its text`)
+    for (const control of controls) {
+      if (control.right > outer.right + 0.5)
+        problems.push(`${label} has a control outside the list`)
       if (
-        body &&
-        left < body.right - 0.5 &&
-        right > body.left &&
-        top < body.bottom - 0.5 &&
-        bottom > body.top
+        parts.some(
+          (part) =>
+            control.left < part.right - 0.5 &&
+            control.right > part.left + 0.5 &&
+            control.top < part.bottom - 0.5 &&
+            control.bottom > part.top + 0.5,
+        )
       )
         problems.push(`${label} has a control over its text`)
     }
@@ -54,12 +61,10 @@ function rowProblems(list: Element, maxHeight: number): string[] {
       const text = range.getBoundingClientRect()
       const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)))
       if (lines.size > 1) problems.push(`${label} splits "${piece.textContent}"`)
-      if (text.right > (body?.right ?? 0) + 1)
-        problems.push(`${label} cuts "${piece.textContent}" off`)
+      if (text.right > right + 1) problems.push(`${label} cuts "${piece.textContent}" off`)
     }
     const name = row.querySelector('.row-name')?.getBoundingClientRect()
-    if (!name || name.right > (body?.right ?? 0) + 1)
-      problems.push(`${label} does not fit its name`)
+    if (!name || name.right > right + 1) problems.push(`${label} does not fit its name`)
   }
   return problems
 }
@@ -79,8 +84,8 @@ export async function expectCompactRows(
     if (wide) await widenText(page)
     for (const width of ROW_WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
-      // Wider text can need one more line, never a stack of them.
-      const problems = await list.evaluate(rowProblems, maxHeights[width] + (wide ? 24 : 0))
+      // Wider text can need a line more for the name and for the details.
+      const problems = await list.evaluate(rowProblems, maxHeights[width] + (wide ? 44 : 0))
       expect(problems, `${label} at ${width}px${wide ? ' in wide text' : ''}`).toEqual([])
     }
   }
@@ -183,5 +188,39 @@ export async function mockTeamBookings(page: Page, bulk = false) {
         ...(bulk && { bulkPageToken: 'page-1', bulkPageExpiresAt: '2099-01-01T00:00:00Z' }),
       },
     }),
+  )
+}
+
+export async function mockApiKeys(page: Page) {
+  const key = {
+    enabled: true,
+    createdAt: '2026-10-01T09:00:00Z',
+    expiresAt: null,
+    lastRequest: null,
+    metadata: { scope: 'full' },
+  }
+  const apiKeys = [
+    { ...key, id: 'key-1', name: 'Claude Desktop', start: 'hm_Ab12' },
+    {
+      ...key,
+      id: 'key-2',
+      name: 'Nightly booking export for the reporting warehouse',
+      start: 'hm_Cd34',
+      expiresAt: '2026-11-02T22:45:00Z',
+      lastRequest: '2026-10-28T22:45:00Z',
+      metadata: { scope: 'read' },
+    },
+    {
+      ...key,
+      id: 'key-3',
+      name: 'Old bot',
+      start: 'hm_Ef56',
+      enabled: false,
+      expiresAt: '2099-11-25T22:45:00Z',
+      metadata: { scope: 'bookings', organizationId: id(99) },
+    },
+  ]
+  await page.route(/\/api\/auth\/api-key\/list/, (route) =>
+    route.fulfill({ json: { apiKeys, total: apiKeys.length } }),
   )
 }

@@ -20,6 +20,7 @@ import { EmptyState } from '../components/EmptyState.tsx'
 import { OrganizationContextConflict } from '../components/OrganizationContextConflict.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
+import { RowFact } from '../components/RowFact.tsx'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { msg, type UiText } from '../i18n/translate.ts'
@@ -290,7 +291,7 @@ export function ApiKeysPage() {
               <p>{t('Give the key a name above, then choose Create key.')}</p>
             </EmptyState>
           ) : (
-            <KeyTable
+            <KeyList
               keys={visibleKeys}
               organizations={organizations}
               organization={me.organization}
@@ -787,14 +788,12 @@ function organizationOf(
 ) {
   const id = apiKey.metadata?.organizationId
   // Keys made before the server stored an organization on every key act in the personal one.
-  if (typeof id !== 'string') return <span className="muted">{t('Personal organization')}</span>
+  if (typeof id !== 'string') return t('Personal organization')
   // A key stops working when its owner leaves the organization.
-  return (
-    organizations.get(id) ?? <span className="muted">{t('An organization you have left')}</span>
-  )
+  return organizations.get(id) ?? t('An organization you have left')
 }
 
-function KeyTable({
+function KeyList({
   keys,
   organizations,
   organization,
@@ -819,152 +818,105 @@ function KeyTable({
 
   const now = Date.now()
   return (
-    <div className="table-container">
-      <table className="table table-api-keys">
-        <thead>
-          <tr>
-            <th scope="col">{t('Name')}</th>
-            <th scope="col" className="fit nowrap">
-              {t('Key')}
-            </th>
-            <th scope="col">{t('Organization')}</th>
-            <th scope="col">{t('Scope')}</th>
-            <th scope="col" className="fit nowrap">
-              {t('Created')}
-            </th>
-            <th scope="col" className="fit nowrap">
-              {t('Last used')}
-            </th>
-            <th scope="col" className="fit nowrap">
-              {t('Expires')}
-            </th>
-            <th scope="col" className="fit">
-              <span className="visually-hidden">{t('Actions')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {keys.map((key) => (
-            <tr key={key.id} id={`api-key-${key.id}`}>
-              <th scope="row" data-label={t('Name')} className="user-content">
-                {key.name ? (
-                  <span data-l10n-value="name">{key.name}</span>
-                ) : (
-                  <span className="muted">{t('Unnamed')}</span>
-                )}
+    <ul
+      className="row-list"
+      // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+      role="list"
+      aria-labelledby="keys-heading"
+    >
+      {keys.map((key) => {
+        const hint = replacementHint({ apiKey: key, organization, canReplace, creating })
+        const hintId = `api-key-${key.id}-hint`
+        const expired = key.expiresAt !== null && new Date(key.expiresAt).getTime() <= now
+        return (
+          <li
+            key={key.id}
+            id={`api-key-${key.id}`}
+            className={
+              key.enabled ? 'row row-spread row-stack' : 'row row-spread row-stack row-inactive'
+            }
+          >
+            <div className="row-body">
+              <div className="row-title">
+                <span className="row-name user-content">
+                  {key.name ? <span data-l10n-value="name">{key.name}</span> : t('Unnamed')}
+                </span>
                 {!key.enabled && <span className="badge">{t('Disabled')}</span>}
-                {replacedKeyIds.includes(key.id) && (
-                  <p className="hint" role="status">
-                    <ReplacementReminder apiKey={key} />
-                  </p>
-                )}
-              </th>
-              <td data-label={t('Key')} className="fit nowrap">
-                <div className="table-value">
+                {expired && <span className="badge badge-danger">{t('Expired')}</span>}
+              </div>
+              <div className="row-meta row-meta-wrap">
+                <RowFact label={t('Key')}>
                   <code data-l10n-value="identifier">{key.start ? `${key.start}…` : '…'}</code>
-                </div>
-              </td>
-              <td data-label={t('Organization')} className="user-content">
-                <div className="table-value">{organizationOf(key, organizations, t)}</div>
-              </td>
-              <td data-label={t('Scope')}>
-                <div className="table-value">{t(scopeOf(key)?.name ?? 'Unknown scope')}</div>
-              </td>
-              <td data-label={t('Created')} className="fit">
-                <div className="table-value">{formatDate(key.createdAt, displayLocale, clock)}</div>
-              </td>
-              <td data-label={t('Last used')} className="fit">
-                <div className="table-value">
-                  {key.lastRequest ? (
-                    formatDate(key.lastRequest, displayLocale, clock)
-                  ) : (
-                    <span className="muted">{t('Never used')}</span>
-                  )}
-                </div>
-              </td>
-              <td data-label={t('Expires')} className="fit">
-                <div className="table-value">
-                  {key.expiresAt === null ? (
-                    <span className="muted">{t('Never')}</span>
-                  ) : (
-                    <>
-                      {new Date(key.expiresAt).getTime() <= now && (
-                        <span className="badge badge-danger">{t('Expired')}</span>
-                      )}
-                      {formatDate(key.expiresAt, displayLocale, clock)}
-                    </>
-                  )}
-                </div>
-              </td>
-              <td className="actions">
-                <ReplacementButton
-                  apiKey={key}
-                  organization={organization}
-                  enabled={canReplace}
-                  creating={creating}
-                  onReplace={onReplace}
-                />
-                <RevokeButton apiKey={key} onRevoked={onRevoked} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+                </RowFact>
+                <RowFact label={t('Scope')}>{t(scopeOf(key)?.name ?? 'Unknown scope')}</RowFact>
+                <RowFact label={t('Organization')}>{organizationOf(key, organizations, t)}</RowFact>
+                <RowFact label={t('Created')} showLabel>
+                  {formatDate(key.createdAt, displayLocale, clock)}
+                </RowFact>
+                <RowFact label={t('Last used')} showLabel={key.lastRequest !== null}>
+                  {key.lastRequest
+                    ? formatDate(key.lastRequest, displayLocale, clock)
+                    : t('Never used')}
+                </RowFact>
+                <RowFact label={t('Expires')} showLabel>
+                  {key.expiresAt === null
+                    ? t('Never')
+                    : formatDate(key.expiresAt, displayLocale, clock)}
+                </RowFact>
+              </div>
+              {replacedKeyIds.includes(key.id) && (
+                <p className="row-note" role="status">
+                  <ReplacementReminder apiKey={key} />
+                </p>
+              )}
+              {hint && (
+                <p id={hintId} className="row-note">
+                  {t(hint)}
+                </p>
+              )}
+            </div>
+            <div className="row-actions">
+              <button
+                type="button"
+                className="button button-small"
+                disabled={hint !== null}
+                aria-label={t('Create a replacement for {0}', {
+                  '0': key.name || key.start || t('Unnamed'),
+                })}
+                aria-describedby={hint ? hintId : undefined}
+                onClick={() => onReplace(key)}
+              >
+                {t('Create a replacement')}
+              </button>
+              <RevokeButton apiKey={key} onRevoked={onRevoked} />
+            </div>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
-function ReplacementButton({
+/** Why a key cannot be replaced now, or null when it can. */
+function replacementHint({
   apiKey,
   organization,
-  enabled,
+  canReplace,
   creating,
-  onReplace,
 }: {
   apiKey: ApiKey
   organization: Me['organization']
-  enabled: boolean
+  canReplace: boolean
   creating: boolean
-  onReplace: (key: ApiKey) => void
 }) {
-  const { t } = useI18n()
-  const hintId = useId()
-  const knownScope = scopeOf(apiKey)
   const organizationId = apiKey.metadata?.organizationId
   const sameOrganization =
     organizationId === organization.id ||
     (typeof organizationId !== 'string' && organization.personal)
-  const hint = !knownScope
-    ? 'This key’s scope is unavailable. Revoke it and create a new key.'
-    : !sameOrganization
-      ? 'Switch to this key’s organization to create a replacement.'
-      : creating
-        ? 'Wait until key creation finishes before creating a replacement.'
-        : !enabled
-          ? 'Save your new key before creating another replacement.'
-          : null
-
-  return (
-    <div className="api-key-replacement">
-      <button
-        type="button"
-        className="button button-small button-wrap"
-        disabled={hint !== null}
-        aria-label={t('Create a replacement for {0}', {
-          '0': apiKey.name || apiKey.start || t('Unnamed'),
-        })}
-        aria-describedby={hint ? hintId : undefined}
-        onClick={() => onReplace(apiKey)}
-      >
-        {t('Create a replacement')}
-      </button>
-      {hint && (
-        <p id={hintId} className="hint">
-          {t(hint)}
-        </p>
-      )}
-    </div>
-  )
+  if (!scopeOf(apiKey)) return 'This key’s scope is unavailable. Revoke it and create a new key.'
+  if (!sameOrganization) return 'Switch to this key’s organization to create a replacement.'
+  if (creating) return 'Wait until key creation finishes before creating a replacement.'
+  return canReplace ? null : 'Save your new key before creating another replacement.'
 }
 
 /** Revoking asks for confirmation in place: the button turns into Revoke / Cancel. */
