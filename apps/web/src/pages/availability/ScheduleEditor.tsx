@@ -323,7 +323,7 @@ function ScheduleForm({
         </p>
       )}
 
-      <form className="editor" onSubmit={submit} noValidate>
+      <form className="editor form-layout" onSubmit={submit} noValidate>
         <ErrorSummary
           errors={errors}
           labels={{ ...scheduleLabels(draft), ...overrideLabels(overrideDrafts) }}
@@ -395,9 +395,10 @@ function ScheduleForm({
         <fieldset className="form-fieldset" disabled={saving} role="presentation">
           <section className="panel" aria-labelledby="schedule-heading">
             <h2 id="schedule-heading">{t('Name and time zone')}</h2>
-            <div className="field-grid">
+            <div className="form-grid">
               <Field
                 id="name"
+                className="form-span-3"
                 label={t('Name')}
                 error={errors.name}
                 hint={text('For you only, e.g. “Working hours”.')}
@@ -413,6 +414,7 @@ function ScheduleForm({
               </Field>
               <Field
                 id="timeZone"
+                className="form-span-3"
                 label={t('Time zone')}
                 error={errors.timeZone}
                 hint={text('The hours below are in this zone. Type to search, e.g. “Berlin”.')}

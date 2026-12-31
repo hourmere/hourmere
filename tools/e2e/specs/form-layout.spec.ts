@@ -291,3 +291,112 @@ test('nothing legible shows through the save bar', async ({ page, app }) => {
   // An opaque color has no alpha component.
   await expect(bar).toHaveCSS('background-color', /^rgb\(/)
 })
+
+/** The bar or button that ends a form never covers its last field, wherever the page is scrolled. */
+async function expectLastFieldClear(page: Page, scope: string, label: string) {
+  const clear = await page.locator(scope).evaluate((root) => {
+    const bar = [...root.querySelectorAll<HTMLElement>('.form-actions')]
+      .filter((node) => node.checkVisibility())
+      .at(-1)
+    if (!bar) return true
+    const last = [...root.querySelectorAll<HTMLElement>('input, select, textarea')]
+      .filter((node) => node.checkVisibility())
+      .filter((node) => bar.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING)
+      .at(-1)
+    if (!last) return true
+    window.scrollTo(0, document.documentElement.scrollHeight)
+    return last.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top + 0.5
+  })
+  expect(clear, `${label}: last field above the form's actions`).toBe(true)
+}
+
+/** Gives one field of a row a longer label and hint, as a translation might. */
+async function lengthenNeighbour(page: Page, id: string) {
+  await page.locator(`label[for="${id}"]`).evaluate((label) => {
+    label.append(' with a label long enough to take at least two lines in any font, and then some')
+    const hint = document.createElement('p')
+    hint.className = 'hint'
+    hint.textContent = 'Help that is long enough to wrap as well. '.repeat(4)
+    label.after(hint)
+  })
+}
+
+for (const locale of LOCALES)
+  test(`schedule hours keep start, end and remove on one line in ${locale}`, async ({
+    page,
+    app,
+  }) => {
+    test.slow()
+    await openAuditPage(page, app, 'availability-editor', { locale })
+    await page.locator('section[aria-labelledby="overrides-heading"] > button').click()
+    const override = page.locator('.override-form').last()
+    await override.locator('input[type="date"]').fill('2030-12-24')
+    await override.locator('input[type="checkbox"]').uncheck()
+    await page.locator('.weekday .intervals > button').first().click()
+    for (const { width, wideText } of PASSES) {
+      if (wideText) await widenText(page)
+      await page.setViewportSize({ width, height: 900 })
+      const label = `${locale} at ${width}px${wideText ? ' in wide text' : ''}`
+      await expectFieldsContained(page, '.editor', label)
+      await expectLastFieldClear(page, '.editor', label)
+      expect((await misalignedRows(page, '.editor')).found, label).toEqual([])
+      const [name, zone] = await pair(page, '#name', '#timeZone')
+      if (width < 820) expect(zone.top, label).toBeGreaterThan(name.bottom)
+      else expect(Math.abs(name.top - zone.top), label).toBeLessThan(1)
+      const problems = await page.locator('.interval-row').evaluateAll((rows) =>
+        rows.flatMap((row) => {
+          const [start, end, remove] = [...row.querySelectorAll('input, button')].map((node) =>
+            node.getBoundingClientRect(),
+          ) as [DOMRect, DOMRect, DOMRect]
+          const middles = [start, end, remove].map(({ top, bottom }) => (top + bottom) / 2)
+          const found: string[] = []
+          if (Math.max(...middles) - Math.min(...middles) > 1) found.push(`lines ${middles}`)
+          if (start.right > end.left || end.right > remove.left) found.push('overlap')
+          if (remove.right > row.getBoundingClientRect().right + 0.5) found.push('leaves its row')
+          // Room for "00:00" and the native picker's icon.
+          if (Math.min(start.width, end.width) < 80) found.push(`narrow ${start.width}`)
+          return found
+        }),
+      )
+      expect(problems, label).toEqual([])
+      // Adding hours and copying the day share the line after the times.
+      const lines = await page.locator('.weekday').evaluateAll((days) =>
+        days
+          .map((day) => [
+            day.querySelector('.intervals > button'),
+            day.querySelector('.weekday-copy'),
+          ])
+          .filter(([add]) => add)
+          .map((nodes) => nodes.map((node) => (node as Element).getBoundingClientRect().top))
+          .map(([add, copy]) => Math.abs((add as number) - (copy as number))),
+      )
+      expect(Math.max(...lines), label).toBeLessThan(1)
+    }
+    await page.setViewportSize({ width: 820, height: 900 })
+    await lengthenNeighbour(page, 'timeZone')
+    expect((await misalignedRows(page, '.editor')).found).toEqual([])
+  })
+
+test.describe('with touch', () => {
+  test.use({ hasTouch: true, isMobile: true })
+  test('removing hours keeps a 44px target beside the times on a phone', async ({ page, app }) => {
+    await openAuditPage(page, app, 'availability-editor')
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      const target = await page
+        .locator('.interval-row .button')
+        .first()
+        .evaluate((button) => {
+          const { width, height } = getComputedStyle(button, '::after')
+          return { width: Number.parseFloat(width), height: Number.parseFloat(height) }
+        })
+      // The transparent layer fills the padding box; the button's border adds two pixels.
+      expect(target.width + 2, `${width}px`).toBeGreaterThanOrEqual(44)
+      expect(target.height, `${width}px`).toBeGreaterThanOrEqual(44)
+      const row = await box(page, '.interval-row >> nth=0')
+      const button = await box(page, '.interval-row .button >> nth=0')
+      expect(button.y).toBeGreaterThanOrEqual(row.y)
+      expect(button.y + button.height).toBeLessThanOrEqual(row.y + row.height)
+    }
+  })
+})

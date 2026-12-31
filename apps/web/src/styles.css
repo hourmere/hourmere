@@ -3073,26 +3073,52 @@ input[type="checkbox"].switch::after {
   list-style: none;
 }
 
+/* The day, its times, then adding hours and copying the day on one line. */
 .weekday {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--border);
+}
+
+.weekday > .intervals {
+  display: contents;
+}
+
+.weekday > .weekday-toggle,
+.weekday > .intervals > :is(p, ul) {
+  flex: 1 0 100%;
+  min-width: 0;
 }
 
 .weekday:last-child {
   border-bottom: 0;
 }
 
-@media (min-width: 640px) {
-  .weekday {
-    grid-template-columns: 9rem minmax(0, 1fr) auto;
-    align-items: start;
-  }
+.weekday-copy {
+  margin-inline-start: auto;
 }
 
-.weekday-copy {
-  justify-self: start;
+@container form-layout (min-width: 30rem) {
+  .weekday {
+    display: grid;
+    grid-template-columns: 8.5rem auto minmax(0, 1fr);
+  }
+
+  .weekday > .weekday-toggle {
+    align-self: start;
+    min-height: 40px;
+  }
+
+  .weekday > .intervals > :is(p, ul) {
+    grid-column: 2 / -1;
+  }
+
+  .weekday > .intervals > .button {
+    grid-column: 2;
+  }
 }
 
 .weekday-toggle {
@@ -3102,7 +3128,6 @@ input[type="checkbox"].switch::after {
 
 .weekday-off {
   margin: 0;
-  padding-top: var(--space-1);
 }
 
 .intervals {
@@ -3127,31 +3152,17 @@ input[type="checkbox"].switch::after {
 
 .interval-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* Start, end and remove always share one line; only the two times give way. */
+  grid-template-columns: minmax(0, 9rem) auto minmax(0, 9rem) auto;
   min-width: 0;
+  justify-content: start;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.interval-row > .button {
-  grid-column: 3;
-  justify-self: end;
-}
-
-@media (min-width: 480px) {
-  .interval-row {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
-  }
-
-  .interval-row > .button {
-    grid-column: auto;
-  }
+  gap: 6px;
 }
 
 .time-input {
   width: 100%;
   min-width: 0;
-  max-width: 9rem;
   padding-inline: var(--space-1);
 }
 
@@ -3208,6 +3219,10 @@ input[type="checkbox"].switch::after {
   min-width: 0;
   overflow-wrap: anywhere;
   margin-top: var(--space-4);
+}
+
+.override-form > .button {
+  justify-self: start;
 }
 
 .override-form input[type="date"] {
@@ -4160,6 +4175,54 @@ details.panel[open] > summary {
 
 .saved-event-share fieldset + fieldset {
   margin-top: var(--space-3);
+}
+
+/* A checkbox or button beside a field, level with the field's control. */
+.form-beside {
+  display: grid;
+  align-content: end;
+  justify-items: start;
+}
+
+@container form-layout (min-width: 30rem) {
+  .form-grid > .form-beside {
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .form-grid > .form-beside > * {
+    grid-row: 3;
+    min-height: 40px;
+  }
+}
+
+/* Many checkboxes of one kind: equal chips in as many columns as fit. */
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.choice-grid > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.choice-grid > label:has(input:checked) {
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
 }
 
 .share-row {
