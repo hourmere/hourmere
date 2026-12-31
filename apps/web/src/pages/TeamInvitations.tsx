@@ -53,6 +53,8 @@ type InviteMemberProps = {
   hidden?: boolean
   focusEmail?: boolean
   onQueued: (invitation: QueuedInvitation) => void
+  /** Closes the form from inside it, for when its opener has scrolled out of view. */
+  onClose?: () => void
 }
 
 /** A remount discards the draft belonging to the previous team. */
@@ -65,6 +67,7 @@ function InviteForm({
   hidden = false,
   focusEmail = false,
   onQueued,
+  onClose,
 }: InviteMemberProps) {
   const { t, ui } = useI18n()
   const id = useId()
@@ -176,6 +179,11 @@ function InviteForm({
           <button type="submit" className="button button-primary" disabled={busy || conflict}>
             {busy ? t('Queueing invitation…') : t('Invite member')}
           </button>
+          {onClose && (
+            <button type="button" className="button button-quiet" onClick={onClose}>
+              {t('Cancel')}
+            </button>
+          )}
         </div>
       </form>
     </section>

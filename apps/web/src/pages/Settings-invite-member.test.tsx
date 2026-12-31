@@ -100,6 +100,24 @@ async function fillAndSubmit(email = EMAIL) {
 }
 
 describe('inviting a team member in settings', () => {
+  it('closes from inside the form, returns to the button that opened it and keeps the draft', async () => {
+    const api = server()
+    renderApp(PATHS.teamMembers)
+    const invitationForm = await form()
+    const user = userEvent.setup()
+    await user.type(within(invitationForm).getByRole('textbox', { name: 'Email' }), EMAIL)
+    await user.click(within(invitationForm).getByRole('button', { name: 'Cancel' }))
+    const opener = screen.getByRole('button', { name: 'Invite member' })
+    expect(opener.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(opener)
+    expect(invitationForm.hidden).toBe(true)
+    await user.click(opener)
+    const email = within(invitationForm).getByRole<HTMLInputElement>('textbox', { name: 'Email' })
+    expect(email.value).toBe(EMAIL)
+    expect(document.activeElement).toBe(email)
+    expect(api.to(INVITE_ROUTE)).toHaveLength(0)
+  })
+
   it('refreshes the seat limit after a native denial without losing the invitation draft', async () => {
     let changed = false
     const api = server({
@@ -461,6 +479,10 @@ describe('inviting a team member in settings', () => {
     await user.tab()
     expect(document.activeElement).toBe(
       within(invitationForm).getByRole('button', { name: 'Invite member' }),
+    )
+    await user.tab()
+    expect(document.activeElement).toBe(
+      within(invitationForm).getByRole('button', { name: 'Cancel' }),
     )
     // This fixture lists no members, so leaving is offered below the empty list.
     await user.tab()

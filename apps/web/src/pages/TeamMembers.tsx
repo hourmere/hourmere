@@ -148,6 +148,7 @@ export function TeamMembers({
   const [nomineeId, setNomineeId] = useState<string | null>(null)
   const reviewOpener = useRef<HTMLElement | null>(null)
   const leave = useLeaveTeam(organizationId)
+  const inviteOpener = useRef<HTMLButtonElement>(null)
   // A link to the form opens it; the settings page then moves the focus to its heading.
   const [invite, setInvite] = useState<'closed' | 'linked' | 'open'>(
     hash === '#invite-member' ? 'linked' : 'closed',
@@ -239,6 +240,7 @@ export function TeamMembers({
         >
           {canManage && (
             <button
+              ref={inviteOpener}
               type="button"
               className={`button${invite === 'closed' ? ' button-primary' : ''}`}
               aria-expanded={invite !== 'closed'}
@@ -255,6 +257,10 @@ export function TeamMembers({
             organizationId={organizationId}
             hidden={invite === 'closed'}
             focusEmail={invite === 'open'}
+            onClose={() => {
+              setInvite('closed')
+              inviteOpener.current?.focus()
+            }}
             onQueued={(invitation) =>
               setInvited({
                 organizationId,
