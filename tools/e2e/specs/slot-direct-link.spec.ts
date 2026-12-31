@@ -174,6 +174,9 @@ test('dedicated embeds ignore direct-slot query hints and retain their ordinary 
   await page.goto(app.parentUrl)
   const iframe = page.locator('iframe').first()
   await expect(iframe).toBeVisible()
+  // Rewrite the address only after the widget's own first load, so two navigations of the
+  // same frame never overlap.
+  await expect(iframe.contentFrame().locator('.calendar-month')).toBeVisible()
   const hintedNavigation = page.waitForEvent('framenavigated', {
     predicate: (frame) => {
       const url = new URL(frame.url())
