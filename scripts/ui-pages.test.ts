@@ -1090,17 +1090,18 @@ describe('source-copy coverage mutations', () => {
   })
 })
 
-function assertIntentionalCodeScrollers(keys: string) {
+function assertCheckedCodeExamples(keys: string) {
   const examples = keys.match(/<pre\b[^>]*>/g) ?? []
   expect(examples.length).toBeGreaterThanOrEqual(2)
-  for (const example of examples) expect(example).toMatch(/\bdata-layout-scroll="horizontal"/)
+  for (const example of examples) expect(example).not.toContain('data-layout-scroll')
 }
 
-it('marks API key code examples as intentional horizontal scrollers', () => {
-  assertIntentionalCodeScrollers(apiKeysSource)
+it('leaves API key code examples, which wrap, to the clipping checks', () => {
+  assertCheckedCodeExamples(apiKeysSource)
 })
 
-it('detects removal of the API key horizontal-scroller markup protection', () => {
-  const mutant = apiKeysSource.replace(' data-layout-scroll="horizontal"', '')
-  expect(() => assertIntentionalCodeScrollers(mutant)).toThrow()
+it('detects an API key code example exempted from the clipping checks', () => {
+  const mutant = apiKeysSource.replace(/<pre\b/, '<pre data-layout-scroll="horizontal"')
+  expect(mutant).not.toBe(apiKeysSource)
+  expect(() => assertCheckedCodeExamples(mutant)).toThrow()
 })

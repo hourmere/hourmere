@@ -1376,18 +1376,12 @@ input[readonly] {
   width: 100%;
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  overflow-x: auto;
   background: var(--surface-muted);
   border: 1px solid transparent;
   border-radius: var(--radius-small);
-  white-space: pre;
-  overflow-wrap: normal;
-  word-break: normal;
-}
-
-.code-block pre:focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 2px;
+  /* Nothing on a touch screen says that a box scrolls, so a command shows all of itself. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .copy {

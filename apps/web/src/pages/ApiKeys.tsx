@@ -15,6 +15,7 @@ import {
 import { api, unwrap } from '../api/client.ts'
 import { loadTeamPermissions } from '../api/custom-roles.ts'
 import { errorMessage, RequestError } from '../api/errors.ts'
+import { BreakableText } from '../components/BreakableText.tsx'
 import { CopyButton } from '../components/CopyButton.tsx'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { OrganizationContextConflict } from '../components/OrganizationContextConflict.tsx'
@@ -331,15 +332,11 @@ export function ApiKeysPage() {
           )}
         </p>
         <div className="code-block">
-          {/* biome-ignore lint/a11y/useSemanticElements: preserve command formatting on the scrollable region. */}
-          <pre
-            data-layout-scroll="horizontal"
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to focus the scrolling element.
-            tabIndex={0}
-            role="region"
-            aria-label={t('API key usage command')}
-          >
-            <code data-l10n-value="content">{curlExample('hm_…', publicUrl)}</code>
+          {/* biome-ignore lint/a11y/useSemanticElements: preserve command formatting in the named region. */}
+          <pre role="region" aria-label={t('API key usage command')}>
+            <code data-l10n-value="content">
+              <BreakableText>{curlExample('hm_…', publicUrl)}</BreakableText>
+            </code>
           </pre>
           <CopyButton text={curlExample('hm_…', publicUrl)} label={t('Copy command')} />
         </div>
@@ -697,15 +694,11 @@ function NewKey({
       </div>
       <p>{t('Check that it works:')}</p>
       <div className="code-block">
-        {/* biome-ignore lint/a11y/useSemanticElements: preserve command formatting on the scrollable region. */}
-        <pre
-          data-layout-scroll="horizontal"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to focus the scrolling element.
-          tabIndex={0}
-          role="region"
-          aria-label={t('New API key test command')}
-        >
-          <code data-l10n-value="content">{curlExample(apiKey.key, publicUrl)}</code>
+        {/* biome-ignore lint/a11y/useSemanticElements: preserve command formatting in the named region. */}
+        <pre role="region" aria-label={t('New API key test command')}>
+          <code data-l10n-value="content">
+            <BreakableText>{curlExample(apiKey.key, publicUrl)}</BreakableText>
+          </code>
         </pre>
         <CopyButton text={curlExample(apiKey.key, publicUrl)} label={t('Copy command')} />
       </div>
@@ -754,15 +747,11 @@ function McpConfig({ apiKey, publicUrl }: { apiKey: string; publicUrl: string })
       </p>
       {snippets.map((snippet) => (
         <div className="code-block" key={snippet.label}>
-          {/* biome-ignore lint/a11y/useSemanticElements: preserve formatting on the scrollable region. */}
-          <pre
-            data-layout-scroll="horizontal"
-            // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users need to focus the scrolling element.
-            tabIndex={0}
-            role="region"
-            aria-label={t(snippet.label)}
-          >
-            <code data-l10n-value="content">{snippet.value}</code>
+          {/* biome-ignore lint/a11y/useSemanticElements: preserve formatting in the named region. */}
+          <pre role="region" aria-label={t(snippet.label)}>
+            <code data-l10n-value="content">
+              <BreakableText>{snippet.value}</BreakableText>
+            </code>
           </pre>
           <CopyButton text={snippet.value} label={t(snippet.copy)} />
         </div>

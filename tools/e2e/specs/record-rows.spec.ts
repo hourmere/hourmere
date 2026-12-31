@@ -48,6 +48,15 @@ for (const locale of LOCALES) {
     await expect(list.locator('.row')).toHaveCount(3)
     await expectCompactRows(page, list, { 390: 270, 820: 180, 1180: 120 }, `API keys ${locale}`)
 
+    // The whole example command is in its box, with nothing to scroll for.
+    for (const width of ROW_WIDTHS) {
+      await page.setViewportSize({ width, height: 900 })
+      const command = page.locator('.code-block pre')
+      expect(await command.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0)
+      await expect(command).toHaveText(/^curl .*\/api\/v1\/me'$/)
+    }
+    await expect(page.locator('.code-block .copy button')).toBeVisible()
+
     await openInLocale(page, app, '/app/api-keys', locale)
     await list.getByRole('button', { name: /^(Revoke|撤销) Claude Desktop$/ }).click()
     const confirm = list.getByRole('group')

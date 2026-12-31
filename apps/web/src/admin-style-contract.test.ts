@@ -117,19 +117,12 @@ describe('admin polish CSS protections', () => {
     expect(rule('.row-inactive .row-name')).toContain('color: var(--muted);')
   })
 
-  it('keeps commands on scrollable lines and booking paths truncated beside copying', () => {
+  it('shows whole commands in their box and booking paths truncated beside copying', () => {
     expect(rule('.code-block')).toContain('min-width: 0;')
     const pre = rule('.code-block pre')
-    for (const declaration of [
-      'overflow-x: auto;',
-      'white-space: pre;',
-      'word-break: normal;',
-      'overflow-wrap: normal;',
-    ])
-      expect(pre).toContain(declaration)
-    const focus = rule('.code-block pre:focus-visible')
-    expect(focus).toContain('outline: 3px solid var(--focus);')
-    expect(focus).toContain('outline-offset: 2px;')
+    expect(pre).toContain('white-space: pre-wrap;')
+    expect(pre).toContain('overflow-wrap: anywhere;')
+    expect(pre).not.toContain('overflow-x')
     expect(rule('.booking-link a,\n.booking-link .preview')).toContain('text-overflow: ellipsis;')
     expect(rule('.booking-link a,\n.booking-link .preview')).toContain('white-space: nowrap;')
     expect(rule('.booking-link a,\n.booking-link .preview')).toContain('min-width: 0;')

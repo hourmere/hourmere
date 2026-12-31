@@ -842,6 +842,7 @@ describe('the API keys page', () => {
       locale: 'en' as const,
       name: 'Name',
       create: 'Create key',
+      copy: 'Copy command',
       usage: 'API key usage command',
       newKey: 'New API key test command',
     },
@@ -849,10 +850,11 @@ describe('the API keys page', () => {
       locale: 'zh-CN' as const,
       name: '名称',
       create: '创建密钥',
+      copy: '复制命令',
       usage: 'API 密钥使用命令',
       newKey: '新 API 密钥测试命令',
     },
-  ])('makes both scrollable command regions keyboard reachable in $locale', async (labels) => {
+  ])('shows both command regions whole, each with its copy button, in $locale', async (labels) => {
     chooseLanguage(labels.locale)
     const user = userEvent.setup()
     keyServer()
@@ -864,14 +866,12 @@ describe('the API keys page', () => {
 
     for (const command of [usage, newKey]) {
       expect(command.tagName).toBe('PRE')
-      expect(command.getAttribute('data-layout-scroll')).toBe('horizontal')
-      expect(command.getAttribute('tabindex')).toBe('0')
-      command.focus()
-      expect(document.activeElement).toBe(command)
-      await user.tab()
-      expect(document.activeElement).toBe(command.parentElement?.querySelector('button'))
-      await user.tab({ shift: true })
-      expect(document.activeElement).toBe(command)
+      // Nothing scrolls, so the text is no focus stop of its own.
+      expect(command.hasAttribute('data-layout-scroll')).toBe(false)
+      expect(command.hasAttribute('tabindex')).toBe(false)
+      expect(
+        within(command.parentElement as HTMLElement).getByRole('button', { name: labels.copy }),
+      ).toBeDefined()
     }
   })
 
@@ -972,7 +972,7 @@ describe('the API keys page', () => {
       screen.getByLabelText('Name'),
     )
     const command = screen.getByRole('button', { name: 'Copy command' }).closest('.code-block')
-    expect(command?.querySelector('pre')?.getAttribute('data-layout-scroll')).toBe('horizontal')
+    expect(command?.querySelector('pre')?.textContent).toMatch(/^curl .*\/api\/v1\/me'$/)
   })
 
   it('creates a key and shows its secret exactly once', async () => {
@@ -1087,10 +1087,9 @@ describe('the API keys page', () => {
         [jsonRegion, labels.copyJson],
         [commandRegion, labels.copyCommand],
       ] as const) {
-        expect(region.getAttribute('tabindex')).toBe('0')
-        region.focus()
-        await user.tab()
-        expect(document.activeElement).toBe(screen.getByRole('button', { name: label }))
+        const copyButton = screen.getByRole('button', { name: label })
+        copyButton.focus()
+        expect(document.activeElement).toBe(copyButton)
         await user.keyboard('{Enter}')
         expect(await navigator.clipboard.readText()).toBe(region.textContent)
         expect(within(region.parentElement as HTMLElement).getByRole('status').textContent).toBe(
@@ -1266,7 +1265,7 @@ describe('the API keys page', () => {
         expect(getComputedStyle(block).gridTemplateColumns).toBe('minmax(0, 1fr)')
         expect(getComputedStyle(block).minWidth).toBe('0px')
         const pre = block.querySelector('pre') as HTMLElement
-        expect(getComputedStyle(pre).overflowX).toBe('auto')
+        expect(getComputedStyle(pre).whiteSpace).toBe('pre-wrap')
       }
     } finally {
       sheet.remove()
