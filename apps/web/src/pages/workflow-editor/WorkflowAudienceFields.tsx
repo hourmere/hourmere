@@ -129,31 +129,33 @@ export function WorkflowConditionsFields({
           // biome-ignore lint/suspicious/noArrayIndexKey: rows are controlled, only add/remove, and focus follows removal
           <fieldset key={index} className="form-fieldset stack">
             <legend>{t('Condition {number}', { number: index + 1 })}</legend>
-            <Field id={`${rowId}-type`} label={t('Condition type')}>
-              {(props) => (
-                <select
-                  {...props}
-                  value={condition.field}
-                  onChange={(event) => update(newCondition(event.target.value as ConditionType))}
-                >
-                  {choices.includes(condition.field) || (
-                    <option value={condition.field}>{t(conditionLabels[condition.field])}</option>
-                  )}
-                  {choices.map((field) => (
-                    <option key={field} value={field}>
-                      {t(conditionLabels[field])}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <ConditionValue
-              id={rowId}
-              condition={condition}
-              onChange={update}
-              eventTypes={eventTypes}
-              questions={questions}
-            />
+            <div className="form-grid">
+              <Field id={`${rowId}-type`} className="form-span-3" label={t('Condition type')}>
+                {(props) => (
+                  <select
+                    {...props}
+                    value={condition.field}
+                    onChange={(event) => update(newCondition(event.target.value as ConditionType))}
+                  >
+                    {choices.includes(condition.field) || (
+                      <option value={condition.field}>{t(conditionLabels[condition.field])}</option>
+                    )}
+                    {choices.map((field) => (
+                      <option key={field} value={field}>
+                        {t(conditionLabels[field])}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <ConditionValue
+                id={rowId}
+                condition={condition}
+                onChange={update}
+                eventTypes={eventTypes}
+                questions={questions}
+              />
+            </div>
             <div>
               <button
                 type="button"
@@ -199,7 +201,7 @@ function ConditionValue({
   switch (condition.field) {
     case 'event_type':
       return (
-        <Field id={fieldId} label={t('Event type')}>
+        <Field id={fieldId} className="form-span-3" label={t('Event type')}>
           {(props) => (
             <select
               {...props}
@@ -241,7 +243,7 @@ function ConditionValue({
       return <AnswerValue id={id} condition={condition} onChange={onChange} questions={questions} />
     case 'guest_count':
       return (
-        <div className="field-grid">
+        <>
           <ConditionSelect
             id={`${id}-operator`}
             label={t('Comparison')}
@@ -249,7 +251,7 @@ function ConditionValue({
             options={comparisonLabels}
             onChange={(operator) => onChange({ ...condition, operator })}
           />
-          <Field id={fieldId} label={t('Guest count')}>
+          <Field id={fieldId} className="form-span-3" label={t('Guest count')}>
             {(props) => (
               <input
                 {...props}
@@ -262,7 +264,7 @@ function ConditionValue({
               />
             )}
           </Field>
-        </div>
+        </>
       )
   }
 }
@@ -282,7 +284,7 @@ function ConditionSelect<T extends string>({
 }) {
   const { t } = useI18n()
   return (
-    <Field id={id} label={label}>
+    <Field id={id} className="form-span-3" label={label}>
       {(props) => (
         <select {...props} value={value} onChange={(event) => onChange(event.target.value as T)}>
           {(Object.keys(options) as T[]).map((option) => (
@@ -318,9 +320,10 @@ function AnswerValue({
       ? condition.value
       : ''
   return (
-    <div className="field-grid">
+    <>
       <Field
         id={`${id}-question`}
+        className="form-span-3"
         label={t('Question')}
         hint={
           questions.length === 0 &&
@@ -346,7 +349,7 @@ function AnswerValue({
         )}
       </Field>
       {question && (
-        <Field id={`${id}-value`} label={t('Answer')}>
+        <Field id={`${id}-value`} className="form-span-3" label={t('Answer')}>
           {(props) => (
             <select
               {...props}
@@ -376,7 +379,7 @@ function AnswerValue({
           )}
         </Field>
       )}
-    </div>
+    </>
   )
 }
 
@@ -396,23 +399,25 @@ export function WorkflowRecipientsField({
   return (
     <fieldset className="form-fieldset">
       <legend>{t('Recipients')}</legend>
-      {(Object.keys(workflowRecipientLabels) as Recipient[]).map((recipient, index) => (
-        <label key={recipient} className="checkbox">
-          <input
-            ref={index === 0 ? first : undefined}
-            type="checkbox"
-            checked={recipients.includes(recipient)}
-            onChange={(event) =>
-              onChange(
-                event.target.checked
-                  ? [...recipients, recipient]
-                  : recipients.filter((current) => current !== recipient),
-              )
-            }
-          />
-          <span>{t(workflowRecipientLabels[recipient])}</span>
-        </label>
-      ))}
+      <div className="choice-grid">
+        {(Object.keys(workflowRecipientLabels) as Recipient[]).map((recipient, index) => (
+          <label key={recipient}>
+            <input
+              ref={index === 0 ? first : undefined}
+              type="checkbox"
+              checked={recipients.includes(recipient)}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked
+                    ? [...recipients, recipient]
+                    : recipients.filter((current) => current !== recipient),
+                )
+              }
+            />
+            <span>{t(workflowRecipientLabels[recipient])}</span>
+          </label>
+        ))}
+      </div>
     </fieldset>
   )
 }

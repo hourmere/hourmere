@@ -528,11 +528,12 @@ function Picker({
         </div>
       </fieldset>
       <AvailableHostTimes loading={loading} error={loadError} disabled={disabled || busy}>
-        {offered.length > 0
-          ? offered.map((slot) => {
+        {offered.length > 0 ? (
+          <div className="choice-grid choice-grid-wide">
+            {offered.map((slot) => {
               const checked = selected.some((item) => exact(item, slot))
               return (
-                <label key={slot.start} className="checkbox-row">
+                <label key={slot.start}>
                   <input
                     type="checkbox"
                     checked={checked}
@@ -542,8 +543,9 @@ function Picker({
                   {label(slot)}
                 </label>
               )
-            })
-          : null}
+            })}
+          </div>
+        ) : null}
       </AvailableHostTimes>
       <button
         type="button"
@@ -563,11 +565,13 @@ function Picker({
       {selected.length > 0 && (
         <fieldset disabled={disabled || busy}>
           <legend>{t('Selected times')}</legend>
-          <ul>
+          <ul className="choice-list">
             {selected.map((slot) => (
               <li key={slot.start}>
-                <span>{label(slot)}</span>{' '}
-                {stale.includes(slot.start) && <strong>{t('No longer offered')}</strong>}{' '}
+                <span>
+                  {label(slot)}{' '}
+                  {stale.includes(slot.start) && <strong>{t('No longer offered')}</strong>}
+                </span>
                 <button
                   type="button"
                   className="button button-small button-quiet-danger"

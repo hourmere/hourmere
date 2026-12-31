@@ -4059,7 +4059,8 @@ details.panel[open] > summary {
   }
 
   /* Without an error, the label sits right above its control. */
-  .form-grid > .field > label {
+  .form-grid > .field > label,
+  .form-grid > label.field > span:first-child {
     grid-row: 1 / span 2;
     align-self: end;
     margin-bottom: var(--space-1);
@@ -4082,6 +4083,11 @@ details.panel[open] > summary {
 
 .form-choices {
   row-gap: var(--space-1);
+}
+
+/* A control inside its label does not take the label's weight. */
+.form-layout label.field > :is(input, select, textarea) {
+  font-weight: 400;
 }
 
 /* Help goes under its control, so that fields in a row line up. */
@@ -4205,6 +4211,15 @@ details.panel[open] > summary {
   min-width: 0;
 }
 
+legend + .choice-grid {
+  margin-top: var(--space-1);
+}
+
+/* For chips that hold a date with a time range, or a name with an address. */
+.choice-grid-wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+}
+
 .choice-grid > label {
   display: flex;
   align-items: center;
@@ -4223,6 +4238,33 @@ details.panel[open] > summary {
 .choice-grid > label:has(input:checked) {
   background: var(--accent-soft);
   color: var(--accent-soft-text);
+}
+
+/* What was picked from such a list, each with its remove button. */
+.choice-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choice-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+  min-height: 44px;
+}
+
+/* Long text wraps beside its button rather than pushing it to the next line. */
+.choice-list > li > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.choice-list > li + li {
+  border-top: 1px solid var(--border);
 }
 
 .share-row {

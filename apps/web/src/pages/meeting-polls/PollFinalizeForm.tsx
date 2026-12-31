@@ -74,6 +74,7 @@ export function PollFinalizeForm({
         </>
       ) : (
         <form
+          className="form-layout"
           onSubmit={(event) => {
             event.preventDefault()
             if (disabled || !ready) return
@@ -147,18 +148,18 @@ export function PollFinalizeForm({
               </label>
             )}
             {booker && eligible.length > 1 && (
-              <fieldset className="form-fieldset meeting-poll-attendees">
+              <fieldset className="form-fieldset stack meeting-poll-attendees">
                 <legend>{t('Additional attendees')}</legend>
                 <p className="hint">
                   {t('Choose up to {count} additional attendees.', { count: BOOKING.maxGuests })}
                 </p>
-                <div className="meeting-poll-voter-options">
+                <div className="choice-grid choice-grid-wide">
                   {eligible
                     .filter(({ voterId }) => voterId !== booker.voterId)
                     .map((voter) => {
                       const selected = guests.includes(voter.voterId)
                       return (
-                        <label key={voter.voterId} className="check-label">
+                        <label key={voter.voterId}>
                           <input
                             type="checkbox"
                             checked={selected}
@@ -194,7 +195,7 @@ export function PollFinalizeForm({
               </fieldset>
             )}
             {conditional && (
-              <label className="check-label">
+              <label className="checkbox">
                 <input
                   type="checkbox"
                   checked={acknowledged}
