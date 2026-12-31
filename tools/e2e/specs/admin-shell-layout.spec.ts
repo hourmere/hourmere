@@ -18,6 +18,15 @@ async function open(page: Page, app: FixtureApp, path: string, locale: string) {
   await expect(page.locator('html')).toHaveAttribute('lang', locale)
 }
 
+/** The app's content security policy blocks style elements, but not constructed sheets. */
+async function addStyles(page: Page, css: string) {
+  await page.evaluate((text) => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(text)
+    document.adoptedStyleSheets.push(sheet)
+  }, css)
+}
+
 async function expectNoSidewaysScroll(page: Page, label: string) {
   expect(
     await page.evaluate(
@@ -186,7 +195,8 @@ test('desktop navigation scrolls above the account button and fills the window',
       })
       const label = `${locale} at ${height}px`
       expect(bounds.navBottom, label).toBeLessThanOrEqual(bounds.accountTop)
-      expect(bounds.lastBottom, label).toBeLessThanOrEqual(bounds.navBottom)
+      // Scroll positions snap to whole pixels, so a fractional row height can leave a remainder.
+      expect(bounds.lastBottom, label).toBeLessThanOrEqual(bounds.navBottom + 1)
       expect(Math.abs(bounds.sidebarBottom - height), label).toBeLessThanOrEqual(1)
     }
   }
@@ -215,17 +225,22 @@ test('the account menu keeps a long email on one line', async ({ page, app }) =>
 test('audit log headers and short values never wrap per character', async ({ page, app }) => {
   await app.authorizeHost()
   // Short rows leave the last columns narrowest; an API key row adds long values to them.
-  for (const [locale, withApiKey] of LOCALES.flatMap((locale) => [
-    [locale, false] as const,
-    [locale, true] as const,
-  ])) {
+  // Fonts differ between systems, so each case also runs with its text widened.
+  const cases = LOCALES.flatMap((locale) =>
+    [false, true].flatMap((withApiKey) =>
+      [false, true].map((wideText) => ({ locale, withApiKey, wideText })),
+    ),
+  )
+  for (const { locale, withApiKey, wideText } of cases) {
     const count = await mockAuditEvents(page, withApiKey)
     await open(page, app, '/app/audit-log', locale)
     const table = page.locator('.table-audit-log')
     await expect(table.locator('tbody tr')).toHaveCount(count)
-    for (const width of [390, 700, 820, 960, 1180, 1440]) {
+    if (wideText) await addStyles(page, '* { letter-spacing: 0.1em !important }')
+    // 1164px is the narrowest window that keeps the table's columns.
+    for (const width of [390, 700, 820, 880, 960, 1164, 1180, 1440]) {
       await page.setViewportSize({ width, height: 900 })
-      const label = `${locale} at ${width}px${withApiKey ? ' with an API key' : ''}`
+      const label = `${locale} at ${width}px${withApiKey ? ' with an API key' : ''}${wideText ? ' in wide text' : ''}`
       const cells = await table.evaluate((element) => {
         const lines = (node: Element) => {
           const range = document.createRange()

@@ -3145,14 +3145,11 @@ input[aria-invalid="true"] {
   margin: 0;
 }
 
-/* IDs break anywhere, so without a minimum they leave the short columns one character wide. */
+/* Headers and short labels set the column minimums. Detail values break anywhere, like the
+   IDs, so their column needs a minimum of its own to stay readable. */
 @container data-table (min-width: 880px) {
   .table-audit-log thead th {
     white-space: nowrap;
-  }
-
-  .table-audit-log thead th:nth-child(4) {
-    min-width: 9rem;
   }
 
   .table-audit-log thead th:nth-child(6) {
