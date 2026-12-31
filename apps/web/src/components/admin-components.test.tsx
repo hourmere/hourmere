@@ -1,5 +1,6 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { chooseLanguage } from '../i18n/store.ts'
 import {
@@ -15,6 +16,7 @@ import {
 import { booking, eventType, schedule } from '../test/fixtures.ts'
 import { BreakableText } from './BreakableText.tsx'
 import { EmptyState } from './EmptyState.tsx'
+import { OptionalDateInput } from './OptionalDateInput.tsx'
 import { PageHeader } from './PageHeader.tsx'
 
 it('groups each admin title, lede and page action with the shared header', () => {
@@ -26,6 +28,45 @@ it('groups each admin title, lede and page action with the shared header', () =>
   const heading = screen.getByRole('heading', { level: 1 })
   expect(heading.closest('header')?.querySelector('.lede')?.textContent).toBe('Explanation')
   expect(heading.parentElement?.querySelector('a')?.getAttribute('href')).toBe('/next')
+})
+
+function DateField({
+  controlled,
+  onValue,
+}: {
+  controlled: boolean
+  onValue: (value: string) => void
+}) {
+  const [value, setValue] = useState('')
+  return (
+    <OptionalDateInput
+      type="date"
+      label="Start date"
+      aria-label="Start date"
+      {...(controlled && { value })}
+      onChange={(event) => {
+        onValue(event.target.value)
+        setValue(event.target.value)
+      }}
+    />
+  )
+}
+
+it.each(['controlled', 'uncontrolled'])('empties a %s optional date by button', async (kind) => {
+  const values: string[] = []
+  const user = userEvent.setup()
+  render(<DateField controlled={kind === 'controlled'} onValue={(value) => values.push(value)} />)
+  const field = screen.getByLabelText<HTMLInputElement>('Start date')
+  expect(screen.queryByRole('button')).toBeNull()
+  fireEvent.change(field, { target: { value: '2026-12-31' } })
+  const clear = screen.getByRole('button', { name: 'Clear Start date' })
+  await user.click(clear)
+  expect(field.value).toBe('')
+  expect(values).toEqual(['2026-12-31', ''])
+  // Not the field, whose picker would fill it again on iOS.
+  expect(document.activeElement).toBe(clear)
+  await user.tab()
+  expect(screen.queryByRole('button')).toBeNull()
 })
 
 it('shows the next step with a shared empty list panel', () => {

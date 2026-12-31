@@ -6,6 +6,7 @@ import { loadProfile } from '../api/resources.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
 import { EmptyState } from '../components/EmptyState.tsx'
 import { ErrorSummary, Field, type FieldErrors, parseWhole } from '../components/forms.tsx'
+import { OptionalDateInput } from '../components/OptionalDateInput.tsx'
 import { PageHeader } from '../components/PageHeader.tsx'
 import { PageSkeleton } from '../components/PageSkeleton.tsx'
 import { isKnownTimeZone, zoned } from '../format.ts'
@@ -392,7 +393,8 @@ function Events({
         <div className="analytics-date-range">
           <Field id="audit-start" label={t('Start date')} error={errors['audit-start']} optional>
             {(control) => (
-              <input
+              <OptionalDateInput
+                label={t('Start date')}
                 {...control}
                 aria-describedby={[control['aria-describedby'], datesHint]
                   .filter(Boolean)
@@ -405,7 +407,8 @@ function Events({
           </Field>
           <Field id="audit-end" label={t('End date')} error={errors['audit-end']} optional>
             {(control) => (
-              <input
+              <OptionalDateInput
+                label={t('End date')}
                 {...control}
                 aria-describedby={[control['aria-describedby'], datesHint]
                   .filter(Boolean)

@@ -533,3 +533,37 @@ test('long names and widened text stay inside the sidebar and the drawer', async
     }
   }
 })
+
+test('an optional date can be emptied without a keyboard', async ({ page, app }) => {
+  await app.authorizeTeamSession()
+  for (const locale of LOCALES) {
+    await open(page, app, '/app/audit-log', locale)
+    const field = page.locator('#audit-start')
+    const clear = page.locator('.date-clear button')
+    await expect(field).toBeVisible()
+    await expect(clear).toHaveCount(0)
+    await field.fill('2026-12-31')
+    await expect(clear).toHaveAccessibleName(locale === 'en' ? 'Clear Start date' : '清除开始日期')
+    for (const wide of [false, true]) {
+      if (wide) await widenText(page)
+      for (const width of [320, 390, 820, 1180]) {
+        await page.setViewportSize({ width, height: 900 })
+        const label = `${locale} at ${width}px${wide ? ' in wide text' : ''}`
+        const [input, button, card] = [
+          await field.boundingBox(),
+          await clear.boundingBox(),
+          await page.locator('.analytics-filters').boundingBox(),
+        ]
+        if (!input || !button || !card) throw new Error(`The date is not drawn: ${label}`)
+        expect(button.width, label).toBeGreaterThanOrEqual(44)
+        expect(button.height, label).toBeGreaterThanOrEqual(44)
+        expect(button.x, label).toBeGreaterThanOrEqual(input.x + input.width)
+        expect(button.x + button.width, label).toBeLessThanOrEqual(card.x + card.width)
+        expect(Math.abs(button.y + button.height / 2 - input.y - input.height / 2)).toBeLessThan(2)
+        await expectNoSidewaysScroll(page, label)
+      }
+    }
+    await clear.click()
+    await expect(field).toHaveValue('')
+  }
+})

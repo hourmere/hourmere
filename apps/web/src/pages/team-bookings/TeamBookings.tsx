@@ -23,6 +23,7 @@ import { loadProfile } from '../../api/resources.ts'
 import { BreakableText } from '../../components/BreakableText.tsx'
 import { EmptyState } from '../../components/EmptyState.tsx'
 import { Field } from '../../components/forms.tsx'
+import { OptionalDateInput } from '../../components/OptionalDateInput.tsx'
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { PageContext, PageHeader } from '../../components/PageHeader.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
@@ -384,8 +385,9 @@ function BookingFilters({
           {TIME_FILTERS.map(({ name, label }) => (
             <Field key={name} id={`${id}-${name}`} label={t(label)} optional>
               {(props) => (
-                <input
+                <OptionalDateInput
                   {...props}
+                  label={t(label)}
                   name={name}
                   type="datetime-local"
                   defaultValue={localDateTime(params.get(name), timeZone)}

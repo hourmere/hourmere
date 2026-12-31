@@ -158,4 +158,6 @@ export const shared = {
   // Navigation groups
   'navigation.scheduling': 'Scheduling',
   'My bookings': 'My bookings',
+  // Optional dates
+  'Clear {field}': 'Clear {field}',
 } as const

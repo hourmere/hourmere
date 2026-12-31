@@ -2,6 +2,7 @@ import { type MouseEvent, useId, useRef, useState } from 'react'
 import type { Schemas } from '../../api/client.ts'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog.tsx'
 import { Field } from '../../components/forms.tsx'
+import { OptionalDateInput } from '../../components/OptionalDateInput.tsx'
 import type { zoned } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
@@ -113,8 +114,9 @@ export function ProposalDraft({
         }
       >
         {(props) => (
-          <input
+          <OptionalDateInput
             {...props}
+            label={t('Start time')}
             ref={input}
             type="datetime-local"
             readOnly={disabled}

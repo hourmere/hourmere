@@ -4631,3 +4631,20 @@ input:is([type="date"], [type="datetime-local"], [type="time"]) {
   /* The picker icon is taller than a line of text; keep the field as tall as the others. */
   padding-block: 5px;
 }
+
+/* An optional date with its clear button, which takes its room from the field while it is there. */
+.date-clear {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.date-clear > input {
+  flex: 1;
+}
+
+/* The target keeps its full height without making the field's line taller. */
+.date-clear > .row-icon {
+  flex: none;
+  margin-block: -2px;
+}

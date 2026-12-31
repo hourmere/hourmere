@@ -152,4 +152,6 @@ export const shared = {
   // Navigation groups
   'navigation.scheduling': '预约',
   'My bookings': '我的预约',
+  // Optional dates
+  'Clear {field}': '清除{field}',
 } as const
