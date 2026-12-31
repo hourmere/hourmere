@@ -101,93 +101,113 @@ export function OrderedLocationsEditor({
                 )}
               </p>
             )}
-            <Field
-              id={`${id}-label`}
-              label={t('Location label')}
-              optional
-              error={errors[`${id}-label`]}
-            >
-              {(props) => (
-                <input
-                  {...props}
-                  dir="auto"
-                  value={option.label ?? ''}
-                  maxLength={100}
-                  onChange={(event) => {
-                    const { label: _label, ...rest } = option
-                    update(
-                      option.id,
-                      event.target.value ? { ...rest, label: event.target.value } : rest,
-                    )
-                  }}
-                />
-              )}
-            </Field>
-            {option.kind === 'phone' && (
-              <>
-                <label className="checkbox">
-                  <input
-                    type="checkbox"
-                    checked={option.askInvitee === true}
-                    onChange={(event) => {
-                      if (primary) {
-                        set('phoneAskInvitee', event.target.checked)
-                        set('phone', '')
-                        return
-                      }
-                      const { number: _number, askInvitee: _ask, ...rest } = option
-                      update(
-                        option.id,
-                        event.target.checked
-                          ? { ...rest, askInvitee: true }
-                          : { ...rest, number: '' },
-                      )
-                    }}
-                  />
-                  {t('Invitee provides a phone number')}
-                </label>
-                {!primary && !option.askInvitee && (
-                  <Field id={`${id}-value`} label={t('Phone number')} error={errors[`${id}-value`]}>
-                    {(props) => (
-                      <input
-                        {...props}
-                        type="tel"
-                        value={option.number ?? ''}
-                        onChange={(event) =>
-                          update(option.id, { ...option, number: event.target.value })
-                        }
-                      />
-                    )}
-                  </Field>
-                )}
-              </>
-            )}
-            {!primary && option.kind === 'in_person' && (
-              <Field id={`${id}-value`} label={t('Address')} error={errors[`${id}-value`]}>
+            <div className="form-grid">
+              <Field
+                id={`${id}-label`}
+                label={t('Location label')}
+                optional
+                error={errors[`${id}-label`]}
+                className="form-span-3"
+              >
                 {(props) => (
                   <input
                     {...props}
                     dir="auto"
-                    value={option.address}
-                    onChange={(event) =>
-                      update(option.id, { ...option, address: event.target.value })
-                    }
+                    value={option.label ?? ''}
+                    maxLength={100}
+                    onChange={(event) => {
+                      const { label: _label, ...rest } = option
+                      update(
+                        option.id,
+                        event.target.value ? { ...rest, label: event.target.value } : rest,
+                      )
+                    }}
                   />
                 )}
               </Field>
-            )}
-            {!primary && option.kind === 'link' && (
-              <Field id={`${id}-value`} label={t('Meeting link')} error={errors[`${id}-value`]}>
-                {(props) => (
-                  <input
-                    {...props}
-                    type="url"
-                    value={option.url}
-                    onChange={(event) => update(option.id, { ...option, url: event.target.value })}
-                  />
-                )}
-              </Field>
-            )}
+              {option.kind === 'phone' && (
+                <>
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={option.askInvitee === true}
+                      onChange={(event) => {
+                        if (primary) {
+                          set('phoneAskInvitee', event.target.checked)
+                          set('phone', '')
+                          return
+                        }
+                        const { number: _number, askInvitee: _ask, ...rest } = option
+                        update(
+                          option.id,
+                          event.target.checked
+                            ? { ...rest, askInvitee: true }
+                            : { ...rest, number: '' },
+                        )
+                      }}
+                    />
+                    {t('Invitee provides a phone number')}
+                  </label>
+                  {!primary && !option.askInvitee && (
+                    <Field
+                      id={`${id}-value`}
+                      label={t('Phone number')}
+                      error={errors[`${id}-value`]}
+                      className="form-span-3"
+                    >
+                      {(props) => (
+                        <input
+                          {...props}
+                          type="tel"
+                          value={option.number ?? ''}
+                          onChange={(event) =>
+                            update(option.id, { ...option, number: event.target.value })
+                          }
+                        />
+                      )}
+                    </Field>
+                  )}
+                </>
+              )}
+              {!primary && option.kind === 'in_person' && (
+                <Field
+                  id={`${id}-value`}
+                  label={t('Address')}
+                  error={errors[`${id}-value`]}
+                  className="form-span-3"
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      dir="auto"
+                      value={option.address}
+                      onChange={(event) =>
+                        update(option.id, { ...option, address: event.target.value })
+                      }
+                    />
+                  )}
+                </Field>
+              )}
+              {!primary && option.kind === 'link' && (
+                <Field
+                  id={`${id}-value`}
+                  label={t('Meeting link')}
+                  error={errors[`${id}-value`]}
+                  className="form-span-3"
+                >
+                  {(props) => (
+                    <input
+                      {...props}
+                      type="url"
+                      value={option.url}
+                      onChange={(event) =>
+                        update(option.id, { ...option, url: event.target.value })
+                      }
+                    />
+                  )}
+                </Field>
+              )}
+            </div>
             <label className="checkbox">
               <input
                 type="radio"
@@ -245,42 +265,44 @@ export function OrderedLocationsEditor({
           </fieldset>
         )
       })}
-      <Field
-        id="location-option-add-kind"
-        label={t('Add location option')}
-        hint={atLimit && t('Remove a location option before adding another.')}
-      >
-        {(props) => (
-          <select
-            {...props}
-            disabled={atLimit || enabled.length === 0}
-            value={newKind ?? available[0]?.value ?? ''}
-            onChange={(event) => setAddition(event.target.value)}
-          >
-            {available.map((item) => (
-              <option
-                key={item.value}
-                value={item.value}
-                disabled={item.value === 'microsoft_teams' && (teamsDenied || Boolean(teamsIssue))}
+      <div className="form-grid">
+        <Field
+          className="form-span-4"
+          id="location-option-add-kind"
+          label={t('Add location option')}
+          hint={atLimit && t('Remove a location option before adding another.')}
+        >
+          {(props) => (
+            <div className="field-with-action">
+              <select
+                {...props}
+                disabled={atLimit || enabled.length === 0}
+                value={newKind ?? available[0]?.value ?? ''}
+                onChange={(event) => setAddition(event.target.value)}
               >
-                {item.value === 'microsoft_teams' &&
-                !teamsDenied &&
-                needsMicrosoftCalendar(teamsIssue)
-                  ? t('Microsoft Teams (needs a Microsoft 365 calendar)')
-                  : ui(item.label)}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <button
-        className="button button-small"
-        type="button"
-        disabled={atLimit || !newKind}
-        onClick={add}
-      >
-        {t('Add location option')}
-      </button>
+                {available.map((item) => (
+                  <option
+                    key={item.value}
+                    value={item.value}
+                    disabled={
+                      item.value === 'microsoft_teams' && (teamsDenied || Boolean(teamsIssue))
+                    }
+                  >
+                    {item.value === 'microsoft_teams' &&
+                    !teamsDenied &&
+                    needsMicrosoftCalendar(teamsIssue)
+                      ? t('Microsoft Teams (needs a Microsoft 365 calendar)')
+                      : ui(item.label)}
+                  </option>
+                ))}
+              </select>
+              <button className="button" type="button" disabled={atLimit || !newKind} onClick={add}>
+                {t('Add location option')}
+              </button>
+            </div>
+          )}
+        </Field>
+      </div>
     </section>
   )
 }

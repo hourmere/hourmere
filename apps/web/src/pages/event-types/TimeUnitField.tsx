@@ -76,6 +76,7 @@ export function TimeUnitField({
       label={label}
       optional={optional}
       error={error ? range : undefined}
+      className="form-span-3 time-unit-field"
       hint={[extra, optional ? t('Leave empty for no limit.') : '']
         .filter(Boolean)
         .join(locale === 'zh-CN' ? '' : ' ')}

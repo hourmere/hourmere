@@ -204,11 +204,13 @@ describe('viewing and sharing the saved event type', () => {
     expect(link.getAttribute('href')).toBe(bookingUrl('first-call'))
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.getAttribute('rel')?.split(' ')).toContain('noopener')
-    await user.tab()
-    expect(document.activeElement).toBe(link)
-    await user.tab()
     const copy = within(share()).getByRole('button', { name: 'Copy booking link' })
-    expect(document.activeElement).toBe(copy)
+    const embed = within(share()).getByRole('button', { name: 'Embed' })
+    for (const control of [copy, embed, link]) {
+      await user.tab()
+      expect(document.activeElement).toBe(control)
+    }
+    copy.focus()
     await user.keyboard('{Enter}')
     expect(await navigator.clipboard.readText()).toBe(bookingUrl('first-call'))
     expect(await within(share()).findByText('Copied')).toBeDefined()

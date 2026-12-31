@@ -144,9 +144,19 @@ export function SavedEventShare({
         !invalidTeamSlug &&
         teamPageAllows(me, 'event_types.generate_open_time_snippet', managesTeam)))
 
+  const pickerDenied =
+    canPick && entitlementDenied(me.organization.entitlements, ['booking.slotSnippets'])
+  const link = disabled ? null : url
+
   return (
-    <section className="panel" aria-labelledby="view-and-share">
-      <h2 id="view-and-share" ref={heading} tabIndex={-1}>
+    <section className="panel saved-event-share" aria-labelledby="view-and-share">
+      {/* A shareable link needs no title of its own; the heading still takes focus after saving. */}
+      <h2
+        id="view-and-share"
+        className={link ? 'visually-hidden' : undefined}
+        ref={heading}
+        tabIndex={-1}
+      >
         {t('View and share')}
       </h2>
       {!disabled && checksMissing && (
@@ -174,31 +184,7 @@ export function SavedEventShare({
       )}
       {disabled ? (
         <p>{t('Your team context changed. Reload before making changes.')}</p>
-      ) : url ? (
-        <>
-          {unsavedChanges && (
-            <p>
-              {t('This booking link uses the saved version. Unsaved changes are not included.')}
-            </p>
-          )}
-          <p>
-            {t('Open your booking page to check the available times, then copy its link to share.')}
-          </p>
-          <p className="mono user-content">{url}</p>
-          <div className="form-actions">
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="button button-primary"
-            >
-              {t('View booking page')}
-              <span className="visually-hidden"> {t('(opens in a new tab)')}</span>
-            </a>
-            <CopyButton text={url} resolveText={resolveText} label={t('Copy booking link')} />
-          </div>
-        </>
-      ) : (
+      ) : link ? null : (
         <ul>
           {inactive && (
             <li>
@@ -302,47 +288,76 @@ export function SavedEventShare({
           )}
         </ul>
       )}
-      <EventEmbedAction
-        event={{ ...event, isActive: !inactive }}
-        bookingPath={embedPath}
-        disabled={disabled}
-        unsavedChanges={unsavedChanges}
-      />
-      {canPick &&
-        instance.status === 'ready' &&
-        (entitlementDenied(me.organization.entitlements, ['booking.slotSnippets']) ? (
-          <EntitlementHint keys={['booking.slotSnippets']} />
-        ) : pickerOpen ? (
-          <HostSlotPicker
-            key={`${me.organization.id}:${event.id}:${event.updatedAt}`}
-            event={event}
-            profile={profile}
-            publicUrl={instance.data.publicUrl}
-            resolveOrigin={
-              instance.data.customDomainsEnabled
-                ? async (signal) =>
-                    new URL(
-                      await resolveBookingUrl(
-                        instance.data.publicUrl,
-                        path,
-                        event.id,
-                        'slot',
-                        signal,
-                      ),
-                    ).origin
-                : undefined
-            }
-            address={
-              personal && profile
-                ? { kind: 'personal', handle: profile.handle, slug: event.slug }
-                : { kind: 'team', teamSlug: me.organization.slug, slug: event.slug }
-            }
-            verifyAccess={() => verifySlotPickerAccess(me, event, profile)}
-          />
-        ) : (
-          <button type="button" className="button" onClick={() => setPickerOpen(true)}>
+      <div className="share-row">
+        {link && (
+          <>
+            <p className="mono user-content share-url" title={link}>
+              {link}
+            </p>
+            <CopyButton text={link} resolveText={resolveText} label={t('Copy booking link')} />
+          </>
+        )}
+        <EventEmbedAction
+          event={{ ...event, isActive: !inactive }}
+          bookingPath={embedPath}
+          disabled={disabled}
+          unsavedChanges={unsavedChanges}
+        />
+        {link && (
+          <a href={href} target="_blank" rel="noopener noreferrer" className="button button-small">
+            {t('View booking page')}
+            <span className="visually-hidden"> {t('(opens in a new tab)')}</span>
+          </a>
+        )}
+        {canPick && !pickerDenied && !pickerOpen && (
+          <button type="button" className="button button-small" onClick={() => setPickerOpen(true)}>
             {t('Pick open times')}
           </button>
+        )}
+      </div>
+      {link && (
+        <p className="hint">
+          {t('Open your booking page to check the available times, then copy its link to share.')}
+        </p>
+      )}
+      {link && unsavedChanges && (
+        <p className="hint">
+          {t('This booking link uses the saved version. Unsaved changes are not included.')}
+        </p>
+      )}
+      {canPick &&
+        instance.status === 'ready' &&
+        (pickerDenied ? (
+          <EntitlementHint keys={['booking.slotSnippets']} />
+        ) : (
+          pickerOpen && (
+            <HostSlotPicker
+              key={`${me.organization.id}:${event.id}:${event.updatedAt}`}
+              event={event}
+              profile={profile}
+              publicUrl={instance.data.publicUrl}
+              resolveOrigin={
+                instance.data.customDomainsEnabled
+                  ? async (signal) =>
+                      new URL(
+                        await resolveBookingUrl(
+                          instance.data.publicUrl,
+                          path,
+                          event.id,
+                          'slot',
+                          signal,
+                        ),
+                      ).origin
+                  : undefined
+              }
+              address={
+                personal && profile
+                  ? { kind: 'personal', handle: profile.handle, slug: event.slug }
+                  : { kind: 'team', teamSlug: me.organization.slug, slug: event.slug }
+              }
+              verifyAccess={() => verifySlotPickerAccess(me, event, profile)}
+            />
+          )
         ))}
     </section>
   )

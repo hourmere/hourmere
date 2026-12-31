@@ -340,7 +340,12 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
             )}
           </Field>
           <div className="form-grid">
-            <Field id="one-time-name" label={t('Prefilled invitee name')} optional>
+            <Field
+              id="one-time-name"
+              label={t('Prefilled invitee name')}
+              optional
+              className="form-span-3"
+            >
               {(props) => (
                 <input
                   {...props}
@@ -352,7 +357,12 @@ function OneTimeLinkManager({ event }: { event: EventType }) {
                 />
               )}
             </Field>
-            <Field id="one-time-email" label={t('Prefilled invitee email')} optional>
+            <Field
+              id="one-time-email"
+              label={t('Prefilled invitee email')}
+              optional
+              className="form-span-3"
+            >
               {(props) => (
                 <input
                   {...props}

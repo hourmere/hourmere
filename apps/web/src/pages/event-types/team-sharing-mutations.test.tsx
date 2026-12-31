@@ -317,7 +317,7 @@ describe('team sharing production-source negative controls', () => {
     const editor = readFileSync('apps/web/src/pages/event-types/EventTypeEditor.tsx', 'utf8')
     const fragment = editor.slice(
       editor.search(/<Field\s+id="slug"/),
-      editor.indexOf('<fieldset className="duration-presets">'),
+      editor.indexOf("<EntitlementHint keys={['meetings.microsoftTeams']} />"),
     )
     function assertion(source: string) {
       const Preview = copy<ComponentType>(

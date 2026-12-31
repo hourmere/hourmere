@@ -48,11 +48,12 @@ export function RecurrenceEditor({
       )}
       {errors.recurrence && <FieldError id="recurrence-error">{errors.recurrence}</FieldError>}
       {draft.enabled && (
-        <>
+        <div className="form-grid">
           <Field
             id="recurrenceTimeZone"
             label={t(recurrenceLabels.recurrenceTimeZone)}
             error={errors.recurrenceTimeZone}
+            className="form-span-3"
           >
             {(control) => (
               <TimeZonePicker
@@ -89,6 +90,7 @@ export function RecurrenceEditor({
             id="recurrenceMaxOccurrences"
             label={t(recurrenceLabels.recurrenceMaxOccurrences)}
             error={errors.recurrenceMaxOccurrences}
+            className="form-span-3"
           >
             {(control) => (
               <input
@@ -99,7 +101,7 @@ export function RecurrenceEditor({
               />
             )}
           </Field>
-        </>
+        </div>
       )}
     </>
   )

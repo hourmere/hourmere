@@ -56,6 +56,7 @@ export function Field({
   label,
   hint,
   error,
+  hintLast = false,
   optional = false,
   className = '',
   children,
@@ -63,6 +64,8 @@ export function Field({
   id: string
   label: ReactNode
   hint?: ReactNode
+  /** For a hint with links: puts it after the control, so the tab order matches the layout. */
+  hintLast?: boolean
   error?: UiText | undefined
   /** Says "(optional)" after the label. */
   optional?: boolean
@@ -70,6 +73,11 @@ export function Field({
   children: (props: ControlProps) => ReactNode
 }) {
   const { t, locale } = useI18n()
+  const help = hint && (
+    <p id={`${id}-hint`} className="hint">
+      {typeof hint === 'string' ? renderUiText(locale, hint) : hint}
+    </p>
+  )
 
   return (
     <div className={`field${error ? ' field-invalid' : ''} ${className}`.trim()}>
@@ -77,13 +85,10 @@ export function Field({
         {label}
         {optional && <span className="optional">{t(' (optional)')}</span>}
       </label>
-      {hint && (
-        <p id={`${id}-hint`} className="hint">
-          {typeof hint === 'string' ? renderUiText(locale, hint) : hint}
-        </p>
-      )}
+      {!hintLast && help}
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
       {children(controlProps(id, Boolean(hint), error))}
+      {hintLast && help}
     </div>
   )
 }

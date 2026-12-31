@@ -192,11 +192,12 @@ function QuestionCard({
       <legend id={legendId} className="question-legend">
         {t('Question')} {number}
       </legend>
-      <div className="question-fields">
+      <div className="form-grid">
         <Field
           id={questionField(q, 'label')}
           label={t('Question')}
           error={errors[questionField(q, 'label')]}
+          className="form-span-4"
         >
           {(props) => (
             <input
@@ -212,6 +213,7 @@ function QuestionCard({
           id={questionField(q, 'type')}
           label={t('Answer type')}
           error={errors[questionField(q, 'type')]}
+          className="form-span-2"
         >
           {(props) => (
             <select

@@ -1,5 +1,13 @@
 import { isPublicTeamSlug } from '@hourmere/core/reserved'
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  type FormEvent,
+  type MouseEvent,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, type Schemas, unwrap } from '../../api/client.ts'
 import {
@@ -767,16 +775,40 @@ function EventTypeForm({
     ? `${(slugify(draft.slug) || 'event').slice(0, EVENT_TYPE.slugMaxLength - slugSuffix.length - 1).replace(/-+$/, '')}-${slugSuffix}`
     : null
 
-  const settings = (
-    <div
-      onClickCapture={(event) => {
-        const link = (event.target as HTMLElement).closest('a[href^="#"]')
-        const id = link?.getAttribute('href')?.slice(1)
-        if (!id) return
-        const field = document.getElementById(id) ?? document.getElementById(`${id}-error`)
-        if (field) revealSetting(field)
-      }}
+  const savedChecks = saved && !contextChanged && (
+    <section
+      className="editor-status"
+      aria-labelledby="saved-readiness-heading"
+      onClickCapture={revealLinkedSetting}
     >
+      <h2 id="saved-readiness-heading" className="visually-hidden">
+        {t('Saved event checks')}
+      </h2>
+      {dirty ? (
+        <p role="status">{t('Save your changes to check the updated event type.')}</p>
+      ) : readiness.status === 'unavailable' ? (
+        <>
+          <p>{t('Readiness checks are unavailable for this account.')}</p>
+          {me.principal.kind === 'session' && canReadTeamReadiness && (
+            <button type="button" className="button button-small" onClick={retryReadiness}>
+              {t('Retry checks')}
+            </button>
+          )}
+        </>
+      ) : (
+        <ConfigurationChecks
+          event={saved}
+          item={readiness.status === 'ready' ? readiness.item : undefined}
+          status={readiness.status === 'unchecked' ? 'ready' : readiness.status}
+          retry={retryReadiness}
+          editor
+        />
+      )}
+    </section>
+  )
+
+  const settings = (
+    <div className="form-layout" onClickCapture={revealLinkedSetting}>
       {activationError && shareFocusVersion === 0 && !saved?.roundRobinActive && (
         <ActivationNotice message={activationError} />
       )}
@@ -809,40 +841,15 @@ function EventTypeForm({
             </button>
           </div>
         )}
-        {saved && (
+        {saved && contextChanged && (
           <section className="panel" aria-labelledby="saved-readiness-heading">
             <h2 id="saved-readiness-heading">{t('Saved event checks')}</h2>
-            {contextChanged ? (
-              <>
-                <p role="status">{t('Your team context changed. Reload before making changes.')}</p>
-                <p>
-                  <button type="button" className="button button-small" onClick={confirmReload}>
-                    {t('Reload')}
-                  </button>
-                </p>
-              </>
-            ) : dirty ? (
-              <p role="status">{t('Save your changes to check the updated event type.')}</p>
-            ) : readiness.status === 'unavailable' ? (
-              <>
-                <p>{t('Readiness checks are unavailable for this account.')}</p>
-                {me.principal.kind === 'session' && canReadTeamReadiness && (
-                  <button type="button" className="button button-small" onClick={retryReadiness}>
-                    {t('Retry checks')}
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <ConfigurationChecks
-                  event={saved}
-                  item={readiness.status === 'ready' ? readiness.item : undefined}
-                  status={readiness.status === 'unchecked' ? 'ready' : readiness.status}
-                  retry={retryReadiness}
-                  editor
-                />
-              </>
-            )}
+            <p role="status">{t('Your team context changed. Reload before making changes.')}</p>
+            <p>
+              <button type="button" className="button button-small" onClick={confirmReload}>
+                {t('Reload')}
+              </button>
+            </p>
           </section>
         )}
 
@@ -853,11 +860,12 @@ function EventTypeForm({
               {summaryContent(summaries.basics)}
             </p>
             <ReadOnlyFields disabled={!canEditDetails}>
-              <div className="stack">
+              <div className="form-grid form-grid-dense">
                 <Field
                   id="title"
                   label={t('Title')}
                   error={errors.title}
+                  className="form-span-4"
                   hint={text('For example “Intro call”.')}
                 >
                   {(props) => (
@@ -882,49 +890,44 @@ function EventTypeForm({
                   )}
                 </Field>
                 <Field
-                  id="slug"
-                  label={t('Booking link')}
-                  error={errors.slug}
-                  hint={t('Use only lowercase letters, digits and hyphens.')}
+                  id="durationMinutes"
+                  label={t('Duration (minutes)')}
+                  error={errors.durationMinutes}
+                  className="form-span-2"
                 >
-                  {(props) => (
-                    <input
-                      {...props}
-                      aria-describedby={`${props['aria-describedby']} booking-link-status`}
-                      className="mono"
-                      value={draft.slug}
-                      autoComplete="off"
-                      autoCapitalize="none"
-                      spellCheck={false}
-                      onChange={(e) => {
-                        setSlugTouched(true)
-                        set('slug', e.target.value)
-                      }}
-                    />
-                  )}
+                  {(props) =>
+                    draft.allowedDurationsMinutes.length > 1 ? (
+                      <select
+                        {...props}
+                        value={draft.durationMinutes}
+                        onChange={(event) => set('durationMinutes', event.target.value)}
+                      >
+                        {draft.allowedDurationsMinutes.map((minutes) => (
+                          <option key={minutes} value={minutes}>
+                            {formatMinutes(minutes, displayLocale)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        {...props}
+                        inputMode="numeric"
+                        value={draft.durationMinutes}
+                        onChange={(event) => {
+                          set('durationMinutes', event.target.value)
+                          const minutes = parseWhole(event.target.value)
+                          if (
+                            minutes !== null &&
+                            Number.isInteger(minutes) &&
+                            minutes >= RULES.durationMinutes.min &&
+                            minutes <= RULES.durationMinutes.max
+                          )
+                            set('allowedDurationsMinutes', [minutes])
+                        }}
+                      />
+                    )
+                  }
                 </Field>
-                <div id="booking-link-status" className="hint">
-                  {previewUrl ? (
-                    <span className="booking-link">
-                      <span className="mono preview booking-link-path" title={previewUrl}>
-                        <span className="booking-link-handle">
-                          {previewPath.slice(0, previewPath.lastIndexOf('/'))}
-                        </span>
-                        <span className="booking-link-slug">
-                          {previewPath.slice(previewPath.lastIndexOf('/'))}
-                        </span>
-                      </span>
-                    </span>
-                  ) : (
-                    <span>{ui(slugPreview)}</span>
-                  )}
-                  {previewReadinessMessage && (
-                    <p>
-                      {t(previewReadinessMessage)}{' '}
-                      <a href="#saved-readiness-heading">{t('Review saved event checks')}</a>
-                    </p>
-                  )}
-                </div>
                 <fieldset className="duration-presets">
                   <legend>{t('Default duration presets')}</legend>
                   {[15, 30, 45, 60].map((minutes) => (
@@ -977,43 +980,50 @@ function EventTypeForm({
                   </p>
                 )}
                 <Field
-                  id="durationMinutes"
-                  label={t('Duration (minutes)')}
-                  error={errors.durationMinutes}
+                  id="slug"
+                  label={t('Booking link')}
+                  error={errors.slug}
+                  className="form-span-3"
+                  hint={t('Use only lowercase letters, digits and hyphens.')}
                 >
-                  {(props) =>
-                    draft.allowedDurationsMinutes.length > 1 ? (
-                      <select
-                        {...props}
-                        value={draft.durationMinutes}
-                        onChange={(event) => set('durationMinutes', event.target.value)}
-                      >
-                        {draft.allowedDurationsMinutes.map((minutes) => (
-                          <option key={minutes} value={minutes}>
-                            {formatMinutes(minutes, displayLocale)}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        {...props}
-                        inputMode="numeric"
-                        value={draft.durationMinutes}
-                        onChange={(event) => {
-                          set('durationMinutes', event.target.value)
-                          const minutes = parseWhole(event.target.value)
-                          if (
-                            minutes !== null &&
-                            Number.isInteger(minutes) &&
-                            minutes >= RULES.durationMinutes.min &&
-                            minutes <= RULES.durationMinutes.max
-                          )
-                            set('allowedDurationsMinutes', [minutes])
-                        }}
-                      />
-                    )
-                  }
+                  {(props) => (
+                    <input
+                      {...props}
+                      aria-describedby={`${props['aria-describedby']} booking-link-status`}
+                      className="mono"
+                      value={draft.slug}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      onChange={(e) => {
+                        setSlugTouched(true)
+                        set('slug', e.target.value)
+                      }}
+                    />
+                  )}
                 </Field>
+                <div id="booking-link-status" className="hint">
+                  {previewUrl ? (
+                    <span className="booking-link">
+                      <span className="mono preview booking-link-path" title={previewUrl}>
+                        <span className="booking-link-handle">
+                          {previewPath.slice(0, previewPath.lastIndexOf('/'))}
+                        </span>
+                        <span className="booking-link-slug">
+                          {previewPath.slice(previewPath.lastIndexOf('/'))}
+                        </span>
+                      </span>
+                    </span>
+                  ) : (
+                    <span>{ui(slugPreview)}</span>
+                  )}
+                  {previewReadinessMessage && (
+                    <p>
+                      {t(previewReadinessMessage)}{' '}
+                      <a href="#saved-readiness-heading">{t('Review saved event checks')}</a>
+                    </p>
+                  )}
+                </div>
                 <EntitlementHint keys={['meetings.microsoftTeams']} />
                 <LocationFields draft={draft} errors={errors} set={set} teamsIssue={teamsIssue} />
               </div>
@@ -1232,7 +1242,7 @@ function EventTypeForm({
           >
             <section className="panel" aria-labelledby="rules-heading">
               <h2 id="rules-heading">{t('When people can book')}</h2>
-              <div className="stack">
+              <div className="form-grid">
                 {draft.schedulingType === 'round_robin' ? (
                   <p>
                     {t(
@@ -1259,6 +1269,8 @@ function EventTypeForm({
                     id="scheduleId"
                     label={t('Schedule')}
                     error={errors.scheduleId}
+                    className="form-span-3"
+                    hintLast
                     hint={
                       schedules.length === 0 ? (
                         editing ? (
@@ -1304,19 +1316,20 @@ function EventTypeForm({
                     )}
                   </Field>
                 )}
+                <MinutesField
+                  disabled={!canEditDetails}
+                  id="slotStepMinutes"
+                  label={t('Start times every')}
+                  optional
+                  value={draft.slotStepMinutes}
+                  error={errors.slotStepMinutes}
+                  onChange={(v) => set('slotStepMinutes', v)}
+                  hint="Leave empty to space start times by the meeting length."
+                />
                 <TimingFields
-                  className={canEditDetails ? 'field-grid' : 'form-fieldset field-grid'}
+                  className={canEditDetails ? 'form-grid' : 'form-fieldset form-grid'}
                   disabled={!canEditDetails || undefined}
                 >
-                  <MinutesField
-                    id="slotStepMinutes"
-                    label={t('Start times every')}
-                    optional
-                    value={draft.slotStepMinutes}
-                    error={errors.slotStepMinutes}
-                    onChange={(v) => set('slotStepMinutes', v)}
-                    hint="Leave empty to space start times by the meeting length."
-                  />
                   <TimeUnitField
                     id="minimumNoticeMinutes"
                     label={t('Minimum notice')}
@@ -1342,6 +1355,7 @@ function EventTypeForm({
                     label={t('Daily limit')}
                     optional
                     error={errors.maxBookingsPerDay}
+                    className="form-span-2"
                     hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
@@ -1358,6 +1372,7 @@ function EventTypeForm({
                     label={t('Weekly limit')}
                     optional
                     error={errors.maxBookingsPerWeek}
+                    className="form-span-2"
                     hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
@@ -1374,6 +1389,7 @@ function EventTypeForm({
                     label={t('Monthly limit')}
                     optional
                     error={errors.maxBookingsPerMonth}
+                    className="form-span-2"
                     hint={t('Leave empty for no limit.')}
                   >
                     {(props) => (
@@ -1421,7 +1437,7 @@ function EventTypeForm({
                     onChange={(v) => set('cancelCutoffMinutes', v)}
                     hint="Invitees can’t cancel in this period before the meeting starts. You still can. Leave empty for no limit."
                   />
-                  <p className="field-hint">
+                  <p className="hint">
                     {t('Rescheduling also closes when the cancellation deadline passes.')}
                   </p>
                 </TimingFields>
@@ -1487,12 +1503,13 @@ function EventTypeForm({
                     />
                   )}
                 </Field>
-                <div className="field-grid">
+                <div className="form-grid">
                   <Field
                     id="position"
                     label={t('Position')}
                     error={errors.position}
                     hint={t('Lower numbers come first on your booking page.')}
+                    className="form-span-3"
                   >
                     {(props) => (
                       <input
@@ -1570,48 +1587,56 @@ function EventTypeForm({
               initiallyOpen={draft.bookingMode === 'group'}
             >
               <EntitlementHint keys={['booking.group']} />
-              <Field id="bookingMode" label={t('Booking mode')} error={errors.bookingMode}>
-                {(props) => (
-                  <select
-                    {...props}
-                    value={draft.bookingMode}
-                    onChange={(event) =>
-                      set('bookingMode', event.target.value as 'individual' | 'group')
-                    }
-                  >
-                    <option value="individual">{t('One invitee per session')}</option>
-                    <option value="group" disabled={groupDenied}>
-                      {t('Group: multiple invitees per session')}
-                    </option>
-                  </select>
+              <div className="form-grid form-grid-dense">
+                <Field
+                  id="bookingMode"
+                  label={t('Booking mode')}
+                  error={errors.bookingMode}
+                  className="form-span-4"
+                >
+                  {(props) => (
+                    <select
+                      {...props}
+                      value={draft.bookingMode}
+                      onChange={(event) =>
+                        set('bookingMode', event.target.value as 'individual' | 'group')
+                      }
+                    >
+                      <option value="individual">{t('One invitee per session')}</option>
+                      <option value="group" disabled={groupDenied}>
+                        {t('Group: multiple invitees per session')}
+                      </option>
+                    </select>
+                  )}
+                </Field>
+                {draft.bookingMode === 'group' && (
+                  <>
+                    <p className="hint">
+                      {t(
+                        'Several people book the same session with one host. They can’t bring guests.',
+                      )}
+                    </p>
+                    <Field
+                      id="groupCapacity"
+                      label={t('Seats per session')}
+                      error={errors.groupCapacity}
+                      className="form-span-2"
+                    >
+                      {(props) => (
+                        <input
+                          {...props}
+                          type="number"
+                          min={2}
+                          max={100}
+                          step={1}
+                          value={draft.groupCapacity}
+                          onChange={(event) => set('groupCapacity', event.target.value)}
+                        />
+                      )}
+                    </Field>
+                  </>
                 )}
-              </Field>
-              {draft.bookingMode === 'group' && (
-                <>
-                  <p className="hint">
-                    {t(
-                      'Several people book the same session with one host. They can’t bring guests.',
-                    )}
-                  </p>
-                  <Field
-                    id="groupCapacity"
-                    label={t('Seats per session')}
-                    error={errors.groupCapacity}
-                  >
-                    {(props) => (
-                      <input
-                        {...props}
-                        type="number"
-                        min={2}
-                        max={100}
-                        step={1}
-                        value={draft.groupCapacity}
-                        onChange={(event) => set('groupCapacity', event.target.value)}
-                      />
-                    )}
-                  </Field>
-                </>
-              )}
+              </div>
             </SettingsGroup>
 
             <SettingsGroup
@@ -1816,7 +1841,9 @@ function EventTypeForm({
           )
         }
         lede={t('Set the booking details, questions and availability for this event type.')}
-      />
+      >
+        {savedChecks}
+      </PageHeader>
       <EventTypeEditorLayout
         draft={draft}
         me={me}
@@ -1892,6 +1919,7 @@ function MinutesField({
   error,
   onChange,
   optional = false,
+  disabled = false,
   hint,
 }: {
   id: string
@@ -1900,6 +1928,7 @@ function MinutesField({
   error: UiText | undefined
   onChange: (value: string) => void
   optional?: boolean
+  disabled?: boolean
   hint: MessageKey
 }) {
   const { t, locale: displayLocale } = useI18n()
@@ -1915,11 +1944,13 @@ function MinutesField({
       label={t('{0} (minutes)', { '0': label })}
       optional={optional}
       error={error}
+      className="form-span-3"
       hint={[t(hint), amount].filter(Boolean).join(displayLocale === 'zh-CN' ? '' : ' ')}
     >
       {(props) => (
         <input
           {...props}
+          disabled={disabled}
           inputMode="numeric"
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -1950,11 +1981,12 @@ function LocationFields({
       : undefined
 
   return (
-    <div className="stack">
+    <>
       <Field
         id="location-kind"
         label={t('Where the meeting happens')}
         error={errors['location-kind']}
+        className="form-span-3"
         hint={!teamsDenied && teamsHint && t(teamsHint)}
       >
         {(props) => (
@@ -1985,6 +2017,7 @@ function LocationFields({
           id="location-phone"
           label={t('Your phone number')}
           error={errors['location-phone']}
+          className="form-span-3"
           hint={t('In international format, e.g. +14155550123. Invitees see it after booking.')}
         >
           {(props) => (
@@ -2034,7 +2067,7 @@ function LocationFields({
           )}
         </Field>
       )}
-    </div>
+    </>
   )
 }
 
@@ -2070,6 +2103,15 @@ function teamsCalendarIssue(
   if (destination || !active.some((connection) => connection.writeAuthorized))
     return 'Reconnect Microsoft Calendar and allow calendar event writes to use Teams.'
   return 'The host needs a Microsoft 365 work or school calendar selected for booking write-back.'
+}
+
+/** Opens the disclosures around the setting that a clicked in-page link points to. */
+function revealLinkedSetting(event: MouseEvent<HTMLElement>) {
+  const link = (event.target as HTMLElement).closest('a[href^="#"]')
+  const id = link?.getAttribute('href')?.slice(1)
+  if (!id) return
+  const field = document.getElementById(id) ?? document.getElementById(`${id}-error`)
+  if (field) revealSetting(field)
 }
 
 // Opening only the inner disclosure still leaves its controls hidden under More settings.

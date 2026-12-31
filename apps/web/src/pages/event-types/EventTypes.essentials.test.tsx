@@ -43,12 +43,12 @@ it('shows precisely four editable controls outside closed settings on create', a
   ].filter((control) => !control.closest('details'))
   expect(controls.map((control) => control.id)).toEqual([
     'title',
-    'slug',
     'durationMinutes',
+    'slug',
     'location-kind',
   ])
   const index = readFileSync('apps/site/src/content/docs/docs/index.md', 'utf8')
-  const fields = ['Title', 'Booking link', 'Duration (minutes)', 'Where the meeting happens']
+  const fields = ['Title', 'Duration (minutes)', 'Booking link', 'Where the meeting happens']
   expect(controls.map((control) => control.id)).toEqual(
     fields.map((label) => screen.getByLabelText(label, { exact: true }).id),
   )

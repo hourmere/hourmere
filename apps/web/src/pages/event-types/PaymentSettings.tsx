@@ -37,8 +37,8 @@ export function PaymentSettings({
       </p>
       {errors.payment && <FieldError id="payment-error">{errors.payment}</FieldError>}
       {payment.enabled && reason === null && (
-        <>
-          <Field id="payment-currency" label={t('Currency')}>
+        <div className="form-grid">
+          <Field id="payment-currency" label={t('Currency')} className="form-span-2">
             {(props) => (
               <select
                 {...props}
@@ -63,6 +63,7 @@ export function PaymentSettings({
                 id={id}
                 label={uiText(paymentAmountLabel(duration))}
                 error={errors[id]}
+                className="form-span-2"
               >
                 {(props) => (
                   <input
@@ -80,7 +81,7 @@ export function PaymentSettings({
               </Field>
             )
           })}
-        </>
+        </div>
       )}
     </>
   )

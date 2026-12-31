@@ -109,28 +109,32 @@ export function HostAssignment({
   return (
     <section className="panel" aria-labelledby="hosts-heading">
       <h2 id="hosts-heading">{t('Hosts')}</h2>
-      <label htmlFor="schedulingType">{t('Scheduling')}</label>
-      <select
-        id="schedulingType"
-        disabled={!canAssign}
-        value={draft.schedulingType}
-        onChange={(event) => {
-          const mode = event.target.value as EventTypeDraft['schedulingType']
-          set('schedulingType', mode)
-          set('conferenceOrganizerUserId', '')
-          set('scheduleId', '')
-          if (mode === 'individual') set('hostUserIds', draft.hostUserIds.slice(0, 1))
-        }}
-      >
-        <option value="individual">{t('Individual: one host')}</option>
-        <option value="collective" disabled={collectiveDenied}>
-          {t('Collective: every selected host is required')}
-        </option>
-        <option value="round_robin" disabled={roundRobinDenied}>
-          {t('Round robin: one available host')}
-        </option>
-      </select>
-      <p id="hosts-hint">
+      <div className="form-grid">
+        <div className="field form-span-4">
+          <label htmlFor="schedulingType">{t('Scheduling')}</label>
+          <select
+            id="schedulingType"
+            disabled={!canAssign}
+            value={draft.schedulingType}
+            onChange={(event) => {
+              const mode = event.target.value as EventTypeDraft['schedulingType']
+              set('schedulingType', mode)
+              set('conferenceOrganizerUserId', '')
+              set('scheduleId', '')
+              if (mode === 'individual') set('hostUserIds', draft.hostUserIds.slice(0, 1))
+            }}
+          >
+            <option value="individual">{t('Individual: one host')}</option>
+            <option value="collective" disabled={collectiveDenied}>
+              {t('Collective: every selected host is required')}
+            </option>
+            <option value="round_robin" disabled={roundRobinDenied}>
+              {t('Round robin: one available host')}
+            </option>
+          </select>
+        </div>
+      </div>
+      <p id="hosts-hint" className="hint">
         {t('Changes apply only to new bookings. Existing bookings keep their hosts.')}
       </p>
       {error && (
@@ -267,40 +271,42 @@ export function HostAssignment({
         )}
       </fieldset>
       {hasAutomaticLocation(draft, 'google_meet') && draft.schedulingType === 'collective' && (
-        <div>
-          <label htmlFor="conferenceOrganizer">{t('Meeting organizer')}</label>
-          <select
-            id="conferenceOrganizer"
-            disabled={!canAssign}
-            value={draft.conferenceOrganizerUserId}
-            aria-invalid={!!organizerError}
-            onChange={(e) => set('conferenceOrganizerUserId', e.target.value)}
-          >
-            <option value="">{t('Choose an organizer')}</option>
-            {members
-              .filter((m) => draft.hostUserIds.includes(m.id))
-              .map((m) => (
-                <option key={m.id} value={m.id} dir={m.name.trim() ? 'auto' : undefined}>
-                  {m.name.trim() || t('Unnamed team member')}
-                </option>
-              ))}
-            {draft.conferenceOrganizerUserId &&
-              !members.some((m) => m.id === draft.conferenceOrganizerUserId) && (
-                <option value={draft.conferenceOrganizerUserId}>
-                  {t('Selected organizer: load the member pages to check')}
-                </option>
-              )}
-          </select>
-          {organizerError && (
-            <p role="alert" className="field-error">
-              {ui(organizerError)}
-            </p>
-          )}
-          <p className="hint">
-            {t(
-              'Choose one required host to create the Meet link. Existing bookings keep their organizer, invitation identity and original calendars.',
+        <div className="form-grid">
+          <div className="field form-span-4">
+            <label htmlFor="conferenceOrganizer">{t('Meeting organizer')}</label>
+            <select
+              id="conferenceOrganizer"
+              disabled={!canAssign}
+              value={draft.conferenceOrganizerUserId}
+              aria-invalid={!!organizerError}
+              onChange={(e) => set('conferenceOrganizerUserId', e.target.value)}
+            >
+              <option value="">{t('Choose an organizer')}</option>
+              {members
+                .filter((m) => draft.hostUserIds.includes(m.id))
+                .map((m) => (
+                  <option key={m.id} value={m.id} dir={m.name.trim() ? 'auto' : undefined}>
+                    {m.name.trim() || t('Unnamed team member')}
+                  </option>
+                ))}
+              {draft.conferenceOrganizerUserId &&
+                !members.some((m) => m.id === draft.conferenceOrganizerUserId) && (
+                  <option value={draft.conferenceOrganizerUserId}>
+                    {t('Selected organizer: load the member pages to check')}
+                  </option>
+                )}
+            </select>
+            {organizerError && (
+              <p role="alert" className="field-error">
+                {ui(organizerError)}
+              </p>
             )}
-          </p>
+            <p className="hint">
+              {t(
+                'Choose one required host to create the Meet link. Existing bookings keep their organizer, invitation identity and original calendars.',
+              )}
+            </p>
+          </div>
         </div>
       )}
       {draft.locationKind === 'zoom' && draft.schedulingType !== 'individual' && (
