@@ -131,10 +131,10 @@ describe('admin shell layout', () => {
       const nav = screen.getByRole('navigation', { name: main })
       const group = within(nav).getByRole('region', { name: integrations })
       expect(
-        within(nav)
-          .getAllByRole('heading')
-          .map((heading) => heading.textContent),
+        [...nav.querySelectorAll('.nav-heading')].map((heading) => heading.textContent),
       ).toEqual(headings)
+      // Group labels stay out of the heading outline, which belongs to the page.
+      expect(within(nav).queryAllByRole('heading')).toEqual([])
       expect(
         within(nav)
           .getAllByRole('link')
@@ -168,7 +168,7 @@ describe('admin shell layout', () => {
   it('separates shared pages in a personal space and heads them with Team in a team space', async () => {
     const lists = () =>
       [...document.querySelectorAll('.nav-group:not(.integration-nav)')].map((group) => [
-        group.querySelector('h2')?.textContent,
+        group.querySelector('.nav-heading')?.textContent,
         ...[...group.querySelectorAll('ul')].map((list) =>
           [...list.querySelectorAll('a')].map((link) => link.textContent),
         ),
@@ -365,7 +365,7 @@ describe('the mobile admin navigation', () => {
       }
       await user.pointer({
         keys: '[TouchA]',
-        target: within(screen.getByRole('navigation')).getByRole('heading', { name: 'Scheduling' }),
+        target: within(screen.getByRole('navigation')).getByText('Scheduling'),
       })
       expect(toggle.getAttribute('aria-expanded')).toBe('false')
       if (name === 'Account menu') expect(panel.hidden).toBe(true)

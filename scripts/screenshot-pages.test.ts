@@ -139,7 +139,7 @@ async function verifyPreparation(open = openScreenshotPage) {
     } else {
       expect(calls, 'all seeded rows ready').toContainEqual([
         'wait',
-        `.table-${id === 'event-types' ? 'event-types' : 'bookings'} tbody tr[2]`,
+        id === 'event-types' ? '.row-list > .row[2]' : '.table-bookings tbody tr[2]',
       ])
     }
     expect(calls, 'loading statuses settled').toContainEqual(['ready'])

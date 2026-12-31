@@ -383,7 +383,7 @@ test('every destination is listed for each space and role', async ({ page, app }
           { message: `${space} at ${width}px` },
         )
         .toEqual(groups.map((group) => group?.map((path) => `/app/${path}`)))
-      await expect(nav.getByRole('heading', { name: 'Team', exact: true })).toHaveCount(
+      await expect(nav.locator('.nav-heading', { hasText: /^Team$/ })).toHaveCount(
         space === 'personal' ? 0 : 1,
       )
       const separated = nav.locator('.nav-group ul + ul')
@@ -445,7 +445,7 @@ test('long names and widened text stay inside the sidebar and the drawer', async
     await expect(
       page.getByRole('link', { name: /^(Team bookings|团队预约)$/, exact: true }),
     ).toBeVisible()
-    if (wideText) await addStyles(page, '* { letter-spacing: 0.1em !important }')
+    if (wideText) await widenText(page)
     for (const width of [390, 760, 820, 1180]) {
       await page.setViewportSize({ width, height: 900 })
       const label = `${locale} at ${width}px${wideText ? ' in wide text' : ''}`
@@ -472,14 +472,14 @@ test('long names and widened text stay inside the sidebar and the drawer', async
             problems.push(`${element.className} does not truncate`)
         }
         if (frame.scrollWidth > frame.clientWidth) problems.push('the frame overflows')
-        for (const element of frame.querySelectorAll<HTMLElement>('a, button, h2, p, select')) {
+        for (const element of frame.querySelectorAll<HTMLElement>('a, button, p, select')) {
           if (!element.getClientRects().length) continue
           const box = element.getBoundingClientRect()
           const text = element.textContent?.trim() ?? ''
           if (box.left < left || box.right > right) problems.push(`${text} leaves the frame`)
           if (element.matches('.account-email, select')) continue
           if (element.scrollWidth > element.clientWidth) problems.push(`${text} overflows`)
-          if (!element.matches('a, h2, .integration-toggle')) continue
+          if (!element.matches('a, .nav-heading, .integration-toggle')) continue
           // A label may wrap between its words but never inside one.
           const node = [...element.childNodes].find((child) => child.nodeType === Node.TEXT_NODE)
           for (const word of node?.textContent?.matchAll(/[A-Za-z]+/g) ?? []) {

@@ -125,7 +125,11 @@ function NavGroup({
   if (lists.length === 0) return null
   return (
     <div className="nav-group">
-      <h2 className="nav-heading">{heading}</h2>
+      {/*
+        Plain text read before its list. Not a heading, which would sit above the page's own
+        outline, and not a label, which would answer to the same name as a page's form field.
+      */}
+      <p className="nav-heading">{heading}</p>
       {lists.map((list) => (
         <ul key={list[0]?.to}>
           {list.map(({ to, label }) => (
@@ -169,7 +173,9 @@ function IntegrationNav({
 
   return (
     <section className="nav-group integration-nav" aria-label={t('Integrations')}>
-      <h2 className="nav-heading integration-heading">{t('Integrations')}</h2>
+      <p className="nav-heading integration-heading" aria-hidden="true">
+        {t('Integrations')}
+      </p>
       <div {...menu.containerProps}>
         <button
           type="button"
