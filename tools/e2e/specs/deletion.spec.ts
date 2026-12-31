@@ -3,6 +3,7 @@ import { scanA11y } from '../a11y.ts'
 import { type DeletionFixture, expect, test } from '../deletion-fixtures.ts'
 import { fillPrivate } from '../keycloak/browser.ts'
 import { measureLayout } from '../layout.ts'
+import { openRowMenu } from '../row-menu.ts'
 
 const labels = {
   en: {
@@ -190,8 +191,17 @@ for (const deployment of ['cloud', 'self-hosted'] as const) {
         .getByRole('button', { name: /^(Open team|打开团队)\s*deletion-team$/ })
         .press('Enter')
       await link(page, text.transfer).press('Enter')
+      const admin = page
+        .getByRole('region', { name: /^(Team members|团队成员)$/ })
+        .getByRole('listitem')
+        .filter({ hasText: 'Deletion Admin' })
+      // The offer joins the row's menu once the current transfer status is known.
       await expect(
-        page.getByRole('button', {
+        page.getByRole('button', { name: /^(Refresh transfer status|刷新转移状态)$/ }),
+      ).toBeEnabled()
+      const actions = await openRowMenu(admin)
+      await expect(
+        actions.getByRole('menuitem', {
           name: /^(Offer ownership to Deletion Admin|向\s*Deletion Admin\s*发出所有权转移提议)$/,
         }),
       ).toBeEnabled()

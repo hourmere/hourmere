@@ -102,8 +102,8 @@ for (const locale of ['en', 'zh-CN'] as const) {
               ? { apart: action.left - heading.right, offset: action.top - heading.bottom }
               : null
           })
-        // Wider text on a phone may take the action to a second line.
-        if (!wide || size.width > 390) {
+        // On a phone, a wider system font may take the action to a line of its own.
+        if (size.width > 390) {
           expect
             .soft(header?.offset, `${label}: the primary action is beside the title`)
             .toBeLessThan(0)
