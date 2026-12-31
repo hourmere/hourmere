@@ -284,33 +284,31 @@ test('the chosen date only breaks between its weekday and its date', async ({ pa
       for (const width of [390, 700, 744, 760, 820, 1180]) {
         await page.setViewportSize({ width, height: 1180 })
         const broken = await date.evaluate((element, samples) => {
-          const pieces = [...element.querySelectorAll('.date-piece')]
-          const edge = element.parentElement?.getBoundingClientRect().right ?? 0
+          const pieces = [...element.querySelectorAll<HTMLElement>('.date-piece')]
+          const box = element.parentElement?.getBoundingClientRect() ?? new DOMRect()
           const found = new Set<string>()
           for (const sample of samples) {
             pieces.forEach((piece, index) => {
               piece.textContent = sample[index] ?? ''
             })
             for (const piece of pieces) {
-              const text = piece.firstChild as Text
+              const text = piece.textContent
               const range = document.createRange()
               range.selectNodeContents(piece)
-              if ([...range.getClientRects()].some(({ right }) => right > edge + 0.5))
-                found.add(`${text.data} is cut off`)
-              // Only a date wider than the box may give up its year; day and month stay together.
-              const year = text.data.search(/,? (de )?\d{4}$/)
-              if (year > 0) range.setEnd(text, year)
-              if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1)
-                found.add(text.data)
+              const lines = [...range.getClientRects()]
+              if (lines.some(({ right }) => right > box.right + 0.5))
+                found.add(`${text} is cut off`)
+              if (new Set(lines.map(({ top }) => Math.round(top))).size === 1) continue
+              // Only text wider than the whole box may break.
+              piece.style.whiteSpace = 'nowrap'
+              const { width } = range.getBoundingClientRect()
+              piece.style.whiteSpace = ''
+              if (width <= box.width) found.add(text)
             }
           }
           return [...found]
         }, samples)
-        // In wide text the narrowest box can be too small for a day and its month as well.
-        const unexpected = broken.filter(
-          (text) => !wide || !/\d/.test(text) || /cut off/.test(text),
-        )
-        expect(unexpected, `${language} at ${width}px${wide ? ' in wide text' : ''}`).toEqual([])
+        expect(broken, `${language} at ${width}px${wide ? ' in wide text' : ''}`).toEqual([])
       }
     }
   }
