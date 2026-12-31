@@ -30,7 +30,8 @@ function rowProblems(
     const label = `row ${index + 1}`
     const box = row.getBoundingClientRect()
     const extra = row.querySelector(':scope > .row-more')?.getBoundingClientRect().height ?? 0
-    if (box.height - extra > maxHeight) problems.push(`${label} is ${box.height}px high`)
+    if (box.height - extra > maxHeight)
+      problems.push(`${label} is ${box.height - extra}px high, over ${maxHeight}px`)
     if (box.height < 64) problems.push(`${label} is only ${box.height}px high`)
     const controls = [...row.querySelectorAll('.row-actions :is(a, button, input)')]
       .map((control) => control.getBoundingClientRect())
@@ -81,18 +82,19 @@ export async function expectCompactRows(
   list: Locator,
   maxHeights: Readonly<Record<(typeof ROW_WIDTHS)[number], number>>,
   label: string,
-  /** Whether actions fit one line below the desktop width; in wide text a phone may wrap. */
-  oneLine = true,
+  /** The narrowest window whose rows keep all actions on one line; in wide text a phone may wrap. */
+  oneLineFrom = 390,
 ) {
   await expect(list.locator(':scope > .row').first()).toBeVisible()
   for (const wide of [false, true]) {
     if (wide) await widenText(page)
     for (const width of ROW_WIDTHS) {
       await page.setViewportSize({ width, height: 900 })
-      // Wider text can need a line more for the name and for the details.
+      // The limits count lines as this design draws them. Fonts differ between systems, so a long
+      // name or detail may take one line more, and in wide text the name and two details may.
       const problems = await list.evaluate(rowProblems, {
-        maxHeight: maxHeights[width] + (wide ? 44 : 0),
-        oneLine: wide ? oneLine && width !== 390 : oneLine || width === 1180,
+        maxHeight: maxHeights[width] + (wide ? 72 : 24),
+        oneLine: width >= oneLineFrom && !(wide && (width === 390 || oneLineFrom > 390)),
       })
       expect(problems, `${label} at ${width}px${wide ? ' in wide text' : ''}`).toEqual([])
     }

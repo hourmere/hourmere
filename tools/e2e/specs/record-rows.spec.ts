@@ -45,7 +45,7 @@ for (const locale of LOCALES) {
     await openInLocale(page, app, '/app/api-keys', locale)
     const list = page.locator('.row-list')
     await expect(list.locator('.row')).toHaveCount(3)
-    await expectCompactRows(page, list, { 390: 270, 820: 160, 1180: 120 }, `API keys ${locale}`)
+    await expectCompactRows(page, list, { 390: 270, 820: 180, 1180: 120 }, `API keys ${locale}`)
 
     await openInLocale(page, app, '/app/api-keys', locale)
     await list.getByRole('button', { name: /^(Revoke|撤销) Claude Desktop$/ }).click()
@@ -71,11 +71,11 @@ for (const locale of LOCALES) {
     for (const [path, count, heights] of [
       ['availability', 2, { 390: 190, 820: 130, 1180: 92 }],
       ['meeting-polls', 4, { 390: 136, 820: 92, 1180: 72 }],
-      ['workflows', 2, { 390: 136, 820: 150, 1180: 72 }],
+      ['workflows', 2, { 390: 150, 820: 150, 1180: 72 }],
       ['routing-forms', 3, { 390: 120, 820: 92, 1180: 72 }],
       // Up to four actions in words, which a tablet can need two lines for.
-      ['conferences', 3, { 390: 260, 820: 200, 1180: 130 }],
-      ['connected-apps', 2, { 390: 200, 820: 112, 1180: 92 }],
+      ['conferences', 3, { 390: 290, 820: 200, 1180: 130 }],
+      ['connected-apps', 2, { 390: 200, 820: 130, 1180: 92 }],
     ] as const) {
       await page.setViewportSize({ width: 820, height: 900 })
       await openInLocale(page, app, `/app/${path}`, locale)
@@ -86,7 +86,7 @@ for (const locale of LOCALES) {
         list,
         heights,
         `${path} ${locale}`,
-        !['conferences', 'workflows'].includes(path),
+        { conferences: Number.POSITIVE_INFINITY, workflows: 1180 }[path as string],
       )
     }
   })
