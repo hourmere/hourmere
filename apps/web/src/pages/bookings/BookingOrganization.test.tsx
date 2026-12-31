@@ -205,7 +205,7 @@ describe('host booking mail links', () => {
     await waitFor(() =>
       expect(api.to(`GET /api/v1/bookings/${BOOKING_ID}/organization`)).toHaveLength(1),
     )
-    await userEvent.click(screen.getByRole('link', { name: 'Bookings' }))
+    await userEvent.click(screen.getByRole('link', { name: 'My bookings' }))
     await screen.findByText('No upcoming bookings.')
     await pending.answer(json(200, { organizationId: team.organization.id, access: 'team_admin' }))
     expect(screen.getByTestId('location').textContent).toBe('/app/bookings')
@@ -284,7 +284,7 @@ describe('host booking mail links', () => {
     await waitFor(() =>
       expect(api.to(`GET /api/v1/bookings/${BOOKING_ID}/organization`).length).toBeGreaterThan(0),
     )
-    await userEvent.click(screen.getByRole('link', { name: 'Bookings' }))
+    await userEvent.click(screen.getByRole('link', { name: 'My bookings' }))
     await screen.findByText('No upcoming bookings.')
     await resolution.answer(json(200, { organizationId: team.organization.id, access: 'host' }))
     expect(api.to('POST /api/auth/organization/set-active')).toHaveLength(0)
@@ -333,7 +333,7 @@ describe('host booking mail links', () => {
       })
       renderApp(emailLink)
       await waitFor(() => expect(api.to('POST /api/auth/organization/set-active')).toHaveLength(1))
-      await userEvent.click(screen.getByRole('link', { name: 'Bookings' }))
+      await userEvent.click(screen.getByRole('link', { name: 'My bookings' }))
       await screen.findByText('No upcoming bookings.')
       api.switchServer(team)
       await pending.answer(json(status, status === 200 ? team.organization : { error: 'unknown' }))
@@ -353,7 +353,7 @@ describe('host booking mail links', () => {
     })
     renderApp(emailLink)
     await waitFor(() => expect(reads).toBe(2))
-    await userEvent.click(screen.getByRole('link', { name: 'Bookings' }))
+    await userEvent.click(screen.getByRole('link', { name: 'My bookings' }))
     await screen.findByText('No upcoming bookings.')
     await confirmation.answer(json(200, team))
     await screen.findByRole('button', { name: /^Switch space Meeting team/ })
@@ -374,7 +374,7 @@ describe('host booking mail links', () => {
     })
     renderApp(emailLink)
     await waitFor(() => expect(switches).toBe(1))
-    await userEvent.click(screen.getByRole('link', { name: 'Bookings' }))
+    await userEvent.click(screen.getByRole('link', { name: 'My bookings' }))
     await screen.findByText('No upcoming bookings.')
     await userEvent.click(screen.getByRole('button', { name: /^Switch space/ }))
     await userEvent.click(await screen.findByRole('menuitemradio', { name: /^Other team/ }))

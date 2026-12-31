@@ -87,12 +87,18 @@ function server(overrides: Routes = {}) {
     }),
   )
 }
+/** The link is in the compact drawer, which blocks the page while it is open. */
+function expectNavigationLink() {
+  const toggle = screen.getByRole('button', { name: 'Navigation menu' })
+  fireEvent.click(toggle)
+  expect(screen.getByRole('link', { name: 'Team bookings' })).toBeDefined()
+  fireEvent.click(toggle)
+}
 async function openDraft() {
   renderApp(PAGE)
   const user = userEvent.setup()
   await user.click(await screen.findByRole('button', { name: 'Team discovery call' }))
-  await user.click(screen.getByRole('button', { name: 'Navigation menu' }))
-  expect(screen.getByRole('link', { name: 'Team bookings' })).toBeDefined()
+  expectNavigationLink()
   await user.click(await screen.findByRole('button', { name: 'Cancel booking…' }))
   await user.type(screen.getByLabelText(/Reason/), 'Draft reason')
   return {
@@ -106,7 +112,7 @@ function expectDraftKept(opened: Awaited<ReturnType<typeof openDraft>>) {
   expect(screen.getByRole('table', { hidden: true })).toBe(opened.list)
   expect(screen.getByRole('region', { name: 'Team booking details' })).toBe(opened.detail)
   expect(screen.getByDisplayValue('Draft reason')).toBe(opened.draft)
-  expect(screen.getByRole('link', { name: 'Team bookings' })).toBeDefined()
+  expectNavigationLink()
   expect(screen.queryByText('Could not load your team role.', { selector: 'p' })).toBeNull()
 }
 
@@ -324,7 +330,7 @@ describe('team bookings membership refresh', () => {
 
     expect(main.getByText('Admin')).toBeDefined()
     expect(main.queryByText('Owner')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Team bookings' })).toBeDefined()
+    expectNavigationLink()
     expect(screen.getByRole('table', { hidden: true })).toBeDefined()
     expect(
       screen.queryByRole('heading', { name: 'Team bookings access is no longer available.' }),

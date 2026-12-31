@@ -80,6 +80,8 @@ export function measureLayout(viewport?: { width: number; height: number }): Aud
         'a[href],button,input:not([type="hidden"]),select,textarea,summary,[role="button"],[role="link"],[role="checkbox"],[role="radio"],[role="tab"],[role="menuitem"],[tabindex]:not([tabindex="-1"])',
       ) &&
       !element.matches(':disabled,[aria-disabled="true"]') &&
+      // Behind an open drawer nothing can be pressed, however much of it still shows.
+      !element.closest('[inert]') &&
       visible(element),
   )
   const overflowing: Element[] = []

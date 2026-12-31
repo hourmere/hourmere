@@ -429,7 +429,7 @@ for (const viewport of layoutViewports) {
             // Leave focus on the open disclosure's trigger so Tab reaches its controls.
             // The corresponding closed pages still scan from the skip link.
             const fromCurrentFocus =
-              id === 'admin-account-menu' || (id === 'admin-integrations' && viewport.width < 960)
+              id === 'admin-account-menu' || (id === 'admin-integrations' && viewport.width < 760)
             const report: AuditReport = {
               version: 1,
               kind: 'layout',

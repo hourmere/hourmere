@@ -10,7 +10,7 @@ account in a browser. If the option is unavailable or you need a broader export 
 contact your instance operator. For Hourmere Cloud, you can still email
 [privacy@cobaltmere.com](mailto:privacy@cobaltmere.com).
 
-**Export first.** In each space you need, open **Bookings** and
+**Export first.** In each space you need, open **My bookings** and
 [export bookings as CSV](/docs/booking-export). Check the selected space, filters and date
 range. Keep the files private. This export covers bookings, not your entire account.
 
@@ -95,7 +95,7 @@ inactive. Cancelled meetings stay cancelled. Arrange new bookings as needed.
 申请其他删除服务，请联系实例运营方。Hourmere Cloud 用户仍可发邮件至
 [privacy@cobaltmere.com](mailto:privacy@cobaltmere.com)。
 
-**先导出预约。** 请分别切换到需要备份的空间，在**预约**中核对筛选条件和日期范围，
+**先导出预约。** 请分别切换到需要备份的空间，在**我的预约**中核对筛选条件和日期范围，
 [导出预约 CSV](/docs/booking-export) 并妥善保管。文件仅包含预约数据。
 
 ### 删除自己的账户

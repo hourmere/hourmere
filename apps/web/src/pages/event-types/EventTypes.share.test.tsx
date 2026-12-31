@@ -12,6 +12,7 @@ import {
   SessionLayout,
   SettingsPage,
 } from '../../lazy-pages.tsx'
+import { openPersonalSettings } from '../../test/account-menu.ts'
 import {
   fakeApi,
   json,
@@ -260,7 +261,7 @@ describe('viewing and sharing the saved event type', () => {
     await user.click(within(share()).getByRole('button', { name: 'Copy booking link' }))
     expect(await navigator.clipboard.readText()).toBe(bookingUrl())
     expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull()
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     expect(confirm).toHaveBeenCalledWith(LEAVE_WITH_UNSAVED_CHANGES)
     expect(location()).toBe(`/app/event-types/${EVENT_TYPE_ID}`)
     expect(screen.getByLabelText<HTMLInputElement>('Booking link').value).toBe(
@@ -912,7 +913,7 @@ describe('viewing and sharing the saved event type', () => {
     const unload = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(unload)
     expect(unload.defaultPrevented).toBe(true)
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     expect(confirm).toHaveBeenCalledWith(LEAVE_WITH_UNSAVED_CHANGES)
     expect(title().value).toBe('Keep this draft')
   })
@@ -941,7 +942,7 @@ describe('viewing and sharing the saved event type', () => {
     await user.type(title(), 'Slow create')
     await user.click(screen.getByRole('button', { name: 'Create event type' }))
     await waitFor(() => expect(api.to(CREATE_ROUTE)).toHaveLength(1))
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     const handle = await screen.findByLabelText<HTMLInputElement>('Handle')
     await user.type(handle, '-draft')
     await pending.answer(

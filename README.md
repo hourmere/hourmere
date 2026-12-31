@@ -408,7 +408,7 @@ no longer valid. Ask a current team owner/admin for a new invitation; those old 
 be accepted or resent, and recipient invitation discovery omits them. An inviter's demotion
 while remaining a member does not invalidate links.
 
-The signed-in header's space menu switches between **Personal** and your member organizations
+The space menu, at the top of the sidebar or at the top right on a phone, switches between **Personal** and your member organizations
 and shows your role in the current space. Switching asks before discarding unsaved changes
 and starts the page over in the selected space. A failed switch keeps the current page;
 returning to personal after team access or active context changes shows a notice. Switching

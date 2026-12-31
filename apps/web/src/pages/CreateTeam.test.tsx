@@ -6,6 +6,7 @@ import { App } from '../App.tsx'
 import type { CreatedOrganization } from '../api/auth.ts'
 import type { Schemas } from '../api/client.ts'
 import { chooseLanguage } from '../i18n/store.ts'
+import { openPersonalSettings } from '../test/account-menu.ts'
 import {
   emptyTeamLists,
   fakeApi,
@@ -257,7 +258,7 @@ describe('creating a team', () => {
     expect(leaving()).toBe(false)
     const user = await fill()
     expect(leaving()).toBe(true)
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     expect(confirm).toHaveBeenCalledWith(LEAVE_WITH_UNSAVED_CHANGES)
     expect(screen.getByTestId('location').textContent).toBe('/app/teams/new')
     expect(nameInput().value).toBe(team.name)
@@ -270,7 +271,7 @@ describe('creating a team', () => {
     renderApp('/app/teams/new')
     const user = await fill()
     await user.click(submit())
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     await screen.findByText('No upcoming bookings.')
     await pending.answer(json(200, team))
     expect(screen.getByTestId('location').textContent).toBe('/app/bookings')
@@ -486,7 +487,7 @@ describe('reconciling an uncertain creation result', () => {
     await user.clear(slugInput())
     await user.type(slugInput(), 'Corrected-Team')
     expect(slugInput().value).toBe('Corrected-Team')
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     const account = await screen.findByRole('region', { name: 'Account' })
     expect(account.textContent).toContain(ME.organization.name)
     expect(account.textContent).toContain('(personal)')
@@ -766,7 +767,7 @@ describe('reconciling an uncertain creation result', () => {
     const user = await fill()
     await user.click(submit())
     await waitFor(() => expect(api.to('POST /api/auth/organization/set-active')).toHaveLength(1))
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     await screen.findByText('No upcoming bookings.')
     await pending.answer(json(200, team))
     expect(screen.getByTestId('location').textContent).toBe('/app/bookings')
@@ -886,12 +887,12 @@ describe('reconciling an uncertain creation result', () => {
     const user = await fill()
     await user.click(submit())
     await waitFor(() => expect(reads).toBe(3))
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     await screen.findByText('No upcoming bookings.')
     await pending.answer(json(200, teamMe))
     expect(screen.getByTestId('location').textContent).toBe('/app/bookings')
     expect(api.to('POST /api/auth/organization/create')).toHaveLength(1)
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     const account = await screen.findByRole('region', { name: 'Account' })
     expect(account.textContent).toContain(ME.organization.name)
     expect(account.textContent).not.toContain(team.name)

@@ -10,6 +10,7 @@ import type { Schemas } from '../api/client.ts'
 import { chooseLanguage } from '../i18n/store.ts'
 import type { Me } from '../session.tsx'
 import styles from '../styles.css?raw'
+import { openPersonalSettings } from '../test/account-menu.ts'
 import { browserLocale } from '../test/browser-locale.ts'
 import {
   emptyTeamLists,
@@ -825,7 +826,7 @@ describe('the API keys page', () => {
       .getAllByRole<HTMLInputElement>('radio')
       .find((radio) => radio.value === 'full')
     await user.click(full as HTMLInputElement)
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     expect(confirm).toHaveBeenCalledWith(LEAVE_WITH_UNSAVED_CHANGES)
     expect(screen.getByRole('heading', { name: 'API keys', level: 1 })).toBeDefined()
     expect(full?.checked).toBe(true)
@@ -1235,7 +1236,7 @@ describe('the API keys page', () => {
     await user.type(screen.getByLabelText('Name'), 'Navigation key')
     await user.click(screen.getByRole('button', { name: 'Create key' }))
     await screen.findByRole('region', { name: 'MCP client JSON' })
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     expect(document.body.innerHTML.includes(SECRET)).toBe(false)
     await user.click(screen.getByRole('link', { name: 'API keys' }))
@@ -1553,7 +1554,7 @@ describe('the API keys page', () => {
     await user.type(screen.getByLabelText('Name'), 'Team agent')
     await user.click(screen.getByRole('button', { name: 'Create key' }))
 
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     // Not even for a moment: screen readers announce an alert as soon as it appears.
     const alerts: string[] = []

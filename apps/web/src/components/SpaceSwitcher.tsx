@@ -8,6 +8,7 @@ import { literal, msg, type UiText } from '../i18n/translate.ts'
 import { useMe, useSession } from '../session.tsx'
 import { useTeamManagementAccess } from '../team-management.tsx'
 import { useConfirmLeave } from '../unsaved-changes.tsx'
+import { ShellIcon } from './ShellIcon.tsx'
 
 let handoffFocus: { userId: string; organizationId: string } | null = null
 
@@ -193,7 +194,7 @@ export function SpaceSwitcher({ onError }: { onError: (error: UiText | null) => 
     <div className="space-switcher" ref={container}>
       <button
         type="button"
-        className="button space-trigger"
+        className="space-trigger"
         ref={trigger}
         aria-labelledby={`${triggerLabelId} ${contextId}`}
         aria-haspopup="menu"
@@ -208,6 +209,12 @@ export function SpaceSwitcher({ onError }: { onError: (error: UiText | null) => 
           }
         }}
       >
+        {/* Decoration drawn by CSS, so it is not part of the text that names the button. */}
+        <span
+          className="space-avatar"
+          aria-hidden="true"
+          data-initial={Array.from(currentName.trim())[0]?.toUpperCase()}
+        />
         <span className="visually-hidden" id={triggerLabelId}>
           {t('Switch space')}
         </span>
@@ -230,7 +237,7 @@ export function SpaceSwitcher({ onError }: { onError: (error: UiText | null) => 
                   : t('Role unavailable')}
           </span>
         </span>
-        <span aria-hidden="true">⌄</span>
+        <ShellIcon name="chevron" />
       </button>
       {open && (
         <div className="space-popup">

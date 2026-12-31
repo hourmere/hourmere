@@ -7,7 +7,7 @@ import type { Schemas } from './api/client.ts'
 import { INITIAL_LOCALE_WAIT_MS } from './i18n/catalogue-loader.ts'
 import { chooseLanguage } from './i18n/store.ts'
 import { RequireSession, SessionProvider, useSession } from './session.tsx'
-import { openAccountMenu } from './test/account-menu.ts'
+import { openAccountMenu, openPersonalSettings } from './test/account-menu.ts'
 import {
   emptyAccount,
   emptyTeamLists,
@@ -78,13 +78,12 @@ describe('the session gate', () => {
     ).toEqual([
       'Event types',
       'Availability',
-      'Bookings',
+      'My bookings',
       'Meeting polls',
       'Booking activity',
       'Audit log',
-      'Personal settings',
-      'Conference accounts',
       'Calendars',
+      'Conference accounts',
       'API keys',
       'Connected apps',
     ])
@@ -99,9 +98,8 @@ describe('the session gate', () => {
       '/app/meeting-polls',
       '/app/analytics',
       '/app/audit-log',
-      '/app/settings',
-      '/app/conferences',
       '/app/calendars',
+      '/app/conferences',
       '/app/api-keys',
       '/app/connected-apps',
     ])
@@ -109,9 +107,11 @@ describe('the session gate', () => {
       'page',
     )
     await openAccountMenu(userEvent)
-    expect(
-      within(screen.getByRole('region', { name: 'Account menu' })).getByText(ME.user.email),
-    ).toBeDefined()
+    const account = within(screen.getByRole('region', { name: 'Account menu' }))
+    expect(account.getByText(ME.user.email)).toBeDefined()
+    expect(account.getByRole('link', { name: 'Personal settings' }).getAttribute('href')).toBe(
+      '/app/settings',
+    )
   })
 
   it('starts keyboard navigation at the skip link on the first page', async () => {
@@ -126,7 +126,7 @@ describe('the session gate', () => {
     fakeApi({ ...signedIn, ...emptyAccount })
     renderApp('/app/event-types')
     await screen.findByRole('heading', { name: 'Event types', level: 1 })
-    await userEvent.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(userEvent)
     expect(
       await screen.findByRole('heading', { name: 'Personal settings', level: 1 }),
     ).toBeDefined()
@@ -243,7 +243,7 @@ describe('the session gate', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Could not sign out. Something went wrong on our side. Try again in a moment.',
     )
-    const trigger = screen.getByRole('button', { name: 'Account menu' })
+    const trigger = screen.getByRole('button', { name: /^Account menu/ })
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(trigger)
     expect(location()).toBe('/app/settings')
@@ -729,7 +729,7 @@ describe('when the account or organization changes elsewhere', () => {
       window.dispatchEvent(new Event('focus'))
     })
     expect(await screen.findByText('You have no API keys yet.')).toBeDefined()
-    expect(screen.getByText(GRACE.user.email)).toBeDefined()
+    expect(screen.getByRole('button', { name: `Account menu ${GRACE.user.email}` })).toBeDefined()
     nothingOf(SECRET)
     nothingOf('hm_Ada')
     nothingOf(ME.user.email)
@@ -931,7 +931,7 @@ describe('when the account or organization changes elsewhere', () => {
       if (action === 'dismissal') {
         await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
       } else if (action === 'navigation') {
-        await userEvent.click(screen.getByRole('link', { name: 'Personal settings' }))
+        await openPersonalSettings(userEvent)
         await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
       } else {
         fail = false
@@ -1179,9 +1179,7 @@ describe('when the account or organization changes elsewhere', () => {
       ).toContain(language === 'en' ? 'Personal' : '个人空间')
       act(() => window.dispatchEvent(new Event('focus')))
       await screen.findByText(notice)
-      await userEvent.click(
-        screen.getByRole('link', { name: language === 'en' ? 'Personal settings' : '个人设置' }),
-      )
+      await openPersonalSettings(userEvent)
       await screen.findByRole('heading', {
         name: language === 'en' ? 'Personal settings' : '个人设置',
         level: 1,

@@ -126,7 +126,7 @@ test('desktop navigation scrolls above the account button and fills the window',
     for (const height of [900, 600]) {
       await page.setViewportSize({ width: 1180, height })
       await page.evaluate(() => window.scrollTo(0, 200))
-      const bounds = await page.locator('.sidebar-inner').evaluate((sidebar) => {
+      const bounds = await page.locator('.sidebar').evaluate((sidebar) => {
         const nav = sidebar.querySelector('nav') as HTMLElement
         const button = sidebar.querySelector('.account-toggle') as HTMLElement
         nav.scrollTop = nav.scrollHeight
@@ -212,21 +212,139 @@ test('audit log headers and short values never wrap per character', async ({ pag
   }
 })
 
-test('the compact header scrolls away without cutting through the navigation row', async ({
+test('phones have one top bar and wider windows only a sidebar', async ({ page, app }) => {
+  await app.authorizeTeamSession()
+  for (const locale of LOCALES) {
+    await page.setViewportSize({ width: 1180, height: 600 })
+    await open(page, app, '/app/event-types', locale)
+    await expect(page.locator('.table-event-types')).toBeVisible()
+    for (const width of [320, 390, 759, 760, 820, 1180, 1920]) {
+      const label = `${locale} at ${width}px`
+      await page.setViewportSize({ width, height: 600 })
+      const toggle = adminMenuButton(page)
+      const space = page.getByRole('button', { name: /^(Switch space|切换空间)/ })
+      await expect(toggle, label).toBeVisible({ visible: width < 760 })
+      await page.evaluate(() => window.scrollTo(0, 24))
+      const sidebar = await page.locator('.sidebar').boundingBox()
+      const main = await page.getByRole('main').boundingBox()
+      const switcher = await space.boundingBox()
+      if (!sidebar || !main || !switcher) throw new Error(`The shell is not laid out: ${label}`)
+      expect(sidebar.y, label).toBe(0)
+      expect(sidebar.x, label).toBe(0)
+      if (width < 760) {
+        const menu = await toggle.boundingBox()
+        const title = await page.locator('.topbar-title').boundingBox()
+        if (!menu || !title) throw new Error(`The top bar is incomplete: ${label}`)
+        expect(sidebar.height, label).toBe(52)
+        expect(sidebar.width, label).toBe(width)
+        expect(main.y + (await page.evaluate(() => scrollY)), label).toBe(52)
+        expect(menu.x + menu.width, label).toBeLessThanOrEqual(title.x)
+        expect(title.x + title.width, label).toBeLessThanOrEqual(switcher.x)
+        for (const { y, height } of [menu, switcher]) {
+          expect(height, label).toBeGreaterThanOrEqual(44)
+          expect(y, label).toBeGreaterThanOrEqual(0)
+          expect(y + height, label).toBeLessThanOrEqual(52)
+        }
+      } else {
+        expect(sidebar.width, label).toBe(216)
+        expect(Math.abs(sidebar.height - 600), label).toBeLessThanOrEqual(1)
+        expect(main.x, label).toBeGreaterThanOrEqual(216)
+        expect(main.y + (await page.evaluate(() => scrollY)), label).toBe(0)
+      }
+      await expectNoSidewaysScroll(page, label)
+      await space.click()
+      const popup = await page.locator('.space-popup').boundingBox()
+      if (!popup) throw new Error(`The space menu is not laid out: ${label}`)
+      expect(popup.y, `${label}: space menu`).toBeGreaterThanOrEqual(switcher.y + switcher.height)
+      expect(popup.x, `${label}: space menu`).toBeGreaterThanOrEqual(0)
+      expect(popup.x + popup.width, `${label}: space menu`).toBeLessThanOrEqual(width)
+      await expectNoSidewaysScroll(page, `${label}: space menu`)
+      await page.keyboard.press('Escape')
+    }
+  }
+})
+
+test('every destination is listed for each space and role', async ({ page, app }) => {
+  const personal = [
+    ['event-types', 'availability', 'bookings', 'meeting-polls', 'routing-forms', 'workflows'],
+    ['analytics', 'audit-log'],
+    ['calendars', 'conferences', 'api-keys', 'connected-apps'],
+  ]
+  const owner = [
+    personal[0],
+    ['team/bookings', 'analytics', 'team/members', 'team/settings', 'audit-log'],
+    personal[2],
+  ]
+  const member = [
+    ['event-types', 'availability', 'bookings'],
+    ['analytics', 'team/members', 'team/settings'],
+    personal[2],
+  ]
+  for (const [space, groups] of [
+    ['personal', personal],
+    ['owner', owner],
+    ['member', member],
+  ] as const) {
+    if (space === 'personal') await app.auditSignIn(true)
+    else await app.authorizeTeamSession(space)
+    for (const width of [390, 820]) {
+      await page.setViewportSize({ width, height: 900 })
+      await open(page, app, '/app/event-types', 'en')
+      if (width < 760) {
+        await adminMenuButton(page).click()
+        await page.getByRole('button', { name: 'Integrations', exact: true }).click()
+      }
+      const nav = page.getByRole('navigation', { name: 'Main', exact: true })
+      await expect
+        .poll(
+          () =>
+            nav
+              .locator('.nav-group')
+              .evaluateAll((elements) =>
+                elements.map((element) =>
+                  [...element.querySelectorAll('a')]
+                    .filter((link) => link.getClientRects().length > 0)
+                    .map((link) => link.getAttribute('href')),
+                ),
+              ),
+          { message: `${space} at ${width}px` },
+        )
+        .toEqual(groups.map((group) => group?.map((path) => `/app/${path}`)))
+      await accountMenuButton(page).click()
+      await accountMenuPanel(page).getByRole('link', { name: 'Personal settings' }).click()
+      await expect(page).toHaveURL(/\/app\/settings$/)
+      await expect(page.getByRole('main')).toBeFocused()
+    }
+  }
+})
+
+test('the sidebar comes between the skip link and the page in the keyboard order', async ({
   page,
   app,
 }) => {
-  await app.authorizeHost()
-  for (const width of [640, 820, 959]) {
-    await page.setViewportSize({ width, height: 600 })
-    await open(page, app, '/app/event-types', 'zh-CN')
-    await expect(adminMenuButton(page)).toBeVisible()
-    await expect(page.locator('.table-event-types')).toBeVisible()
-    await page.evaluate(() => window.scrollTo(0, 24))
-    expect(await page.evaluate(() => window.scrollY)).toBe(24)
-    const header = await page.locator('.topbar').boundingBox()
-    const toggle = await adminMenuButton(page).boundingBox()
-    if (!header || !toggle) throw new Error('The compact header is not laid out')
-    expect(header.y + header.height, `${width}px`).toBeLessThanOrEqual(toggle.y)
+  await app.authorizeTeamSession()
+  await page.setViewportSize({ width: 1180, height: 600 })
+  await open(page, app, '/app/event-types', 'en')
+  const links = page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link')
+  await expect(links).toHaveCount(15)
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: /^Switch space/ })).toBeFocused()
+  for (let index = 0; index < 15; index++) {
+    await page.keyboard.press('Tab')
+    await expect(links.nth(index)).toBeFocused()
+    // The fade over the list's end must not cover the focused link.
+    const clear = await links.nth(index).evaluate((link) => {
+      const nav = link.closest('nav') as HTMLElement
+      return nav.getBoundingClientRect().bottom - link.getBoundingClientRect().bottom
+    })
+    expect(clear, `link ${index}`).toBeGreaterThanOrEqual(24)
   }
+  await page.keyboard.press('Tab')
+  await expect(accountMenuButton(page)).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect
+    .poll(() => page.getByRole('main').evaluate((main) => main.contains(document.activeElement)))
+    .toBe(true)
 })

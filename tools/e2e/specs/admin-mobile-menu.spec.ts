@@ -10,19 +10,24 @@ import { focusedMeasurement } from '../layout.ts'
 test.use({ uiAudit: true })
 test.skip(({ isMobile }) => !isMobile, 'Uses a touch context at each compact width')
 
-async function swipeOutside(page: Page, disclosure: Locator) {
-  const point = { x: 160, y: 450 }
+/** Swipes over the drawer's navigation, beside the open disclosure. */
+async function swipeOutside(page: Page, disclosure: Locator, startY: number) {
+  const point = { x: 160, y: startY }
   expect(
     await disclosure.evaluate(
       (element, { x, y }) => element.contains(document.elementFromPoint(x, y)),
       point,
     ),
   ).toBe(false)
-  const before = await page.evaluate(() => scrollY)
+  const navigation = page.getByRole('navigation', { name: /^(Main|主导航)$/ })
+  const before = await navigation.evaluate((element) => {
+    element.scrollTop = 0
+    return { scrollTop: element.scrollTop, page: scrollY }
+  })
   const session = await page.context().newCDPSession(page)
   try {
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-    for (const y of [420, 380, 340]) {
+    for (const y of [startY - 30, startY - 70, startY - 110]) {
       await session.send('Input.dispatchTouchEvent', {
         type: 'touchMove',
         touchPoints: [{ x: point.x, y }],
@@ -32,7 +37,10 @@ async function swipeOutside(page: Page, disclosure: Locator) {
   } finally {
     await session.detach()
   }
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(before)
+  await expect
+    .poll(() => navigation.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(before.scrollTop)
+  expect(await page.evaluate(() => scrollY)).toBe(before.page)
 }
 
 async function expectAboveToolbar(controls: Locator) {
@@ -72,7 +80,7 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await toggle.tap()
     await expect(links).toHaveCount(4)
     await expectAboveToolbar(links)
-    await swipeOutside(page, group)
+    await swipeOutside(page, group, 450)
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await expect(links).toHaveCount(4)
 
@@ -89,8 +97,10 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await expectAboveToolbar(
       accountMenuPanel(page).getByRole('button', { name: /^(Sign out|退出登录)$/ }),
     )
-    await toggle.tap()
+    // The account menu opens over the end of the list. A tap beside it uncovers the toggle.
+    await page.getByRole('heading', { name: /^(Team|团队)$/ }).tap()
     await expect(account).toHaveAttribute('aria-expanded', 'false')
+    await toggle.tap()
     await expect(links).toHaveCount(4)
     await expectAboveToolbar(links)
   })
@@ -100,7 +110,7 @@ test('opening the account menu reveals Sign out and a swipe keeps it open', asyn
   page,
   app,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+  await page.setViewportSize({ width: 390, height: 520 })
   await openAuditPage(page, app, 'event-types')
   await adminMenuButton(page).tap()
   const account = accountMenuButton(page)
@@ -124,12 +134,12 @@ test('opening the account menu reveals Sign out and a swipe keeps it open', asyn
   expect.soft(bounds.panelClearance).toBeGreaterThanOrEqual(44)
   expect.soft(bounds.signOutClearance).toBeGreaterThanOrEqual(0)
 
-  await swipeOutside(page, panel)
+  await swipeOutside(page, panel, 200)
   await expect(account).toHaveAttribute('aria-expanded', 'true')
   await expect(panel).toBeVisible()
 })
 
-test('tabbing out of the account menu reveals the focused link on a short screen', async ({
+test('the account menu stays usable and keeps focus in the drawer on a short screen', async ({
   page,
   app,
 }) => {
@@ -139,21 +149,24 @@ test('tabbing out of the account menu reveals the focused link on a short screen
   const panel = accountMenuPanel(page)
   await expect(account).toBeFocused()
   await page.keyboard.press('Tab')
+  await expect(panel.getByRole('link', { name: 'Personal settings' })).toBeFocused()
+  await expect(panel.getByRole('link', { name: 'Personal settings' })).toBeInViewport()
+  await page.keyboard.press('Tab')
   await expect(panel.getByRole('combobox', { name: 'Interface language' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(panel.getByRole('button', { name: 'Sign out' })).toBeFocused()
+  await expect(panel.getByRole('button', { name: 'Sign out' })).toBeInViewport()
   await page.keyboard.press('Tab')
   await expect(account).toHaveAttribute('aria-expanded', 'false')
-  const createEvent = page.getByRole('link', { name: 'New event type', exact: true })
-  await expect(createEvent).toBeFocused()
-  await expect(createEvent).toBeInViewport()
+  await expect(adminMenuButton(page)).toBeFocused()
+  await expect(adminMenuButton(page)).toBeInViewport()
   expect((await page.evaluate(focusedMeasurement)).finding).toBeUndefined()
 })
 
 for (const [width, height, locale, theme, direction] of [
   [320, 568, 'en-US', 'light', 'ltr'],
   [390, 844, 'zh-CN', 'dark', 'ltr'],
-  [768, 1024, 'en-US', 'dark', 'rtl'],
+  [759, 1024, 'en-US', 'dark', 'rtl'],
 ] as const) {
   test(`admin mobile menu at ${width}px supports keyboard, touch and axe`, async ({
     page,
@@ -173,7 +186,7 @@ for (const [width, height, locale, theme, direction] of [
       name: zh ? '可预约时间' : 'Availability',
       exact: true,
     })
-    const bookings = nav.getByRole('link', { name: zh ? '预约' : 'Bookings', exact: true })
+    const bookings = nav.getByRole('link', { name: zh ? '我的预约' : 'My bookings', exact: true })
     const account = accountMenuButton(page)
     const main = page.getByRole('main')
 
@@ -231,10 +244,17 @@ for (const [width, height, locale, theme, direction] of [
     await expect(first).toBeFocused()
     await account.focus()
     await page.keyboard.press('Tab')
-    await expect
-      .poll(() => main.evaluate((element) => element.contains(document.activeElement)))
-      .toBe(true)
+    await expect(trigger).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(account).toBeFocused()
     await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    // The page behind is covered, so a tap on it only closes the drawer.
+    await page.touchscreen.tap(direction === 'rtl' ? 8 : width - 8, height / 2)
+    await expect(trigger).toBeFocused()
+    await expect(panel).toBeHidden()
+    await expect(page).toHaveURL(/\/app\/event-types$/)
+    await trigger.tap()
+    await expect(first).toBeFocused()
     await trigger.tap()
     await expect(trigger).toBeFocused()
     await expect(panel).toBeHidden()
@@ -254,7 +274,7 @@ for (const [width, height, locale, theme, direction] of [
 
     await trigger.tap()
     await expect(first).toBeFocused()
-    await page.setViewportSize({ width: 960, height })
+    await page.setViewportSize({ width: 760, height })
     await expect(trigger).toBeHidden()
     await expect(nav).toBeVisible()
     await expect(first).toBeFocused()

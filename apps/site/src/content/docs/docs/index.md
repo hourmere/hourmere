@@ -76,19 +76,20 @@ The website at hourmere.com is separate from your Hourmere instance.
 
 ## Navigate the admin app
 
-Use the main navigation for event types, availability, bookings and booking activity.
-Find **Conference accounts**, **Calendars**, **API keys** and **Connected apps** under
-**Integrations**. On a phone or narrow tablet, scroll the main tabs sideways and open
-**Integrations** below them. You can still use existing bookmarks for each page.
+The sidebar groups its pages. **Scheduling** has event types, availability, **My bookings** and
+the other booking tools. **Team** has team pages and booking activity. **Integrations** has
+**Calendars**, **Conference accounts**, **API keys** and **Connected apps**. On a phone, open
+the **Navigation menu** at the top left, then open **Integrations** inside it. You can still
+use existing bookmarks for each page.
 
-Open the **Account menu** from the initials button at the bottom of the sidebar to see
-your email, choose an interface language or sign out. On a narrow screen, the same
-button sits beside **Integrations** below the tabs. Use Tab to move through the menu
-and Escape to close it and return focus to the initials button.
+Open the **Account menu** from the button with your email at the bottom of the sidebar to
+open **Personal settings**, choose an interface language or sign out. On a phone, the same
+button is at the bottom of the navigation menu. Use Tab to move through the menu
+and Escape to close it and return focus to the button.
 
-中文：主导航可打开活动类型、可用时间、预约和预约统计。会议账号、日历、API 密钥及已连接应用位于
-**集成**分组。窄屏上可横向滚动主导航，并在下方展开集成列表。打开侧栏底部的**账户菜单**可查看邮箱、
-切换界面语言或退出登录。窄屏上的账户按钮位于**集成**旁。按 Tab 可在菜单内移动，按 Escape 可关闭菜单并返回按钮。
+中文：侧栏分为三组：**预约**包含活动类型、可预约时间、**我的预约**等预约工具；**团队**包含团队页面和预约统计；
+**集成**包含日历、会议账号、API 密钥和已连接的应用。手机上请点左上角的**导航菜单**，再展开其中的**集成**。
+侧栏底部显示邮箱的按钮是**账户菜单**，可打开**个人设置**、切换界面语言或退出登录；手机上它在导航菜单底部。按 Tab 可在菜单内移动，按 Escape 可关闭菜单并返回按钮。
 
 ## Create an event type
 

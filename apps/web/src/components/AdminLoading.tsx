@@ -11,16 +11,14 @@ export function AdminLoading() {
       <a className="skip-link" href="#main">
         {t('Skip to content')}
       </a>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <a className="brand" href="/app" aria-label={t('Go to Hourmere')}>
-            <Logo />
-          </a>
-        </div>
-      </header>
       <div className="layout">
-        <div className="sidebar" aria-hidden="true">
-          <div className="sidebar-inner">
+        <div className="sidebar">
+          <header className="topbar">
+            <a className="brand" href="/app" aria-label={t('Go to Hourmere')}>
+              <Logo />
+            </a>
+          </header>
+          <div className="sidebar-inner skeleton-sidebar" aria-hidden="true">
             <div className="sidenav skeleton-nav">
               {Array.from({ length: 9 }, (_, index) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: fixed decorative placeholders

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '../api/client.ts'
 import { goTo } from '../browser.ts'
 import styles from '../styles.css?raw'
-import { selectAdminLanguage } from '../test/account-menu.ts'
+import { openPersonalSettings, selectAdminLanguage } from '../test/account-menu.ts'
 import { fakeApi, json, later, PROFILE, profile, renderApp, signedIn } from '../test/fake-api.tsx'
 import { schedule } from '../test/fixtures.ts'
 
@@ -1819,7 +1819,7 @@ describe('the calendars page', () => {
     })
     renderApp('/app/calendars')
     await user.click(await screen.findByRole('button', { name: 'Connect Google Calendar' }))
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     await screen.findByRole('heading', { name: 'Personal settings', level: 1 })
     await act(async () => {
       finish(json(200, { authorizationUrl }))

@@ -103,18 +103,22 @@
   --radius-lg: 16px;
 
   /* Web shell dimensions */
-  --topbar-height: 60px;
-  --sidebar-width: 220px;
+  --topbar-height: 52px;
+  --sidebar-width: 216px;
   --content-narrow: 720px;
   --content: 960px;
   --content-wide: 1200px;
-  --shell-max: 1440px;
+  --page-gutter: var(--space-4);
+  --avatar-bg: var(--deep-mere);
+  --avatar-text: var(--accent-text);
 
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --avatar-bg: var(--accent-soft);
+    --avatar-text: var(--accent-soft-text);
     color-scheme: dark;
   }
 }
@@ -186,7 +190,7 @@ html {
   scroll-padding-bottom: 0;
 }
 
-html:has(:is(.app, .shell) > .topbar) {
+html:has(:is(.app, .shell) .topbar) {
   scroll-padding-top: calc(var(--topbar-height) + 1px + var(--space-2));
 }
 
@@ -304,109 +308,70 @@ pre,
   letter-spacing: -0.02em;
 }
 
-/* Shell: top bar, then navigation beside (wide) or above (narrow) the page */
+/* ===== Application shell: one top bar and a drawer on phones, a sidebar from 760px ===== */
 
-/* The compact header stays in normal flow through the small-phone band. */
-.topbar {
-  position: static;
-  top: 0;
-  z-index: 10;
-  min-height: var(--topbar-height);
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-}
-
-.topbar-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+.layout {
+  display: block;
   width: 100%;
-  max-width: var(--shell-max);
-  min-height: var(--topbar-height);
-  margin-inline: auto;
-  padding: var(--space-2) var(--space-4);
 }
 
-.topbar .logo-word {
-  display: none;
-}
-
-.brand {
-  flex: none;
-  border-radius: var(--radius-small);
-  text-decoration: none;
-}
-
-.topbar-space {
-  display: flex;
-  flex: 0 1 16rem;
+.layout-content {
   min-width: 0;
 }
 
 .shell-alert {
-  width: calc(100% - var(--space-6));
-  max-width: var(--shell-max);
+  width: calc(100% - 2 * var(--page-gutter));
+  max-width: var(--content-wide);
   margin: var(--space-3) auto 0;
 }
 
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-  max-width: var(--shell-max);
-  margin-inline: auto;
-}
-
+/* On phones the sidebar is only the top bar; its navigation hangs below as a drawer. */
 .sidebar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 10;
   min-inline-size: 0;
   background: var(--surface);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  block-size: var(--topbar-height);
+  padding-inline: var(--space-1) var(--space-2);
   border-block-end: 1px solid var(--border);
 }
 
+.topbar-title {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar-space {
+  flex: none;
+  min-inline-size: 0;
+}
+
+.brand {
+  flex: none;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-small);
+  text-decoration: none;
+}
+
 .navigation-toggle {
+  flex: none;
   min-inline-size: 44px;
-  margin: var(--space-2) var(--space-4);
+  place-items: center;
 }
 
 .navigation-toggle:not([hidden]) {
-  display: inline-flex;
-}
-
-.sidenav {
-  padding: var(--space-2) var(--space-4);
-}
-
-.sidenav ul {
   display: grid;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sidenav a,
-.navigation-toggle,
-.integration-toggle,
-.account-toggle {
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-small);
-  color: var(--muted);
-  font-weight: 600;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-}
-
-.sidenav a,
-.integration-toggle,
-.account-toggle {
-  display: flex;
-}
-
-.shell-icon {
-  flex: none;
 }
 
 .navigation-toggle,
@@ -414,105 +379,309 @@ pre,
 .account-toggle {
   min-block-size: 44px;
   border: 0;
-  background: var(--surface);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
   font: inherit;
-  font-weight: 600;
   text-align: start;
   cursor: pointer;
 }
 
+.sidebar-inner:not([hidden]) {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(19rem, calc(100vw - 56px));
+  block-size: calc(100vh - var(--topbar-height));
+  background: var(--surface);
+  cursor: auto;
+}
+
+/* Follow Safari's collapsing toolbar, which the other viewport heights do not. */
+@supports (height: 100dvh) {
+  .sidebar-inner:not([hidden]) {
+    block-size: calc(100dvh - var(--topbar-height));
+  }
+}
+
+/* The drawer's backdrop. Safari sends taps only to elements that look clickable. */
+.sidebar[data-open="true"]::before {
+  position: fixed;
+  inset: var(--topbar-height) 0 0;
+  background: rgb(14 16 21 / 45%);
+  cursor: pointer;
+  content: "";
+}
+
+html:has(.sidebar[data-open="true"]) {
+  overflow: hidden;
+}
+
+.sidenav {
+  flex: 1;
+  min-block-size: 0;
+  padding: var(--space-1) 10px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-2) 28px;
+}
+
+/* Fades a partly visible last row; at the end of the list it rests below the last item. */
+.sidenav::after {
+  position: sticky;
+  inset-block-end: 0;
+  display: block;
+  block-size: 28px;
+  background: linear-gradient(to bottom, transparent, var(--surface));
+  pointer-events: none;
+  content: "";
+}
+
+.sidenav ul {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sidenav a,
+.account-link {
+  display: flex;
+  align-items: center;
+  min-block-size: 34px;
+  padding: var(--space-1) 10px;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.sidenav a:focus-visible,
+.account-link:focus-visible,
+.integration-toggle:focus-visible,
+.account-toggle:focus-visible,
+.space-trigger:focus-visible {
+  outline-offset: -3px;
+}
+
+.nav-heading,
+.integration-toggle {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.nav-heading {
+  margin: 0;
+  padding: var(--space-3) 10px var(--space-1);
+}
+
+.integration-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  min-inline-size: 44px;
+  margin-block-start: var(--space-1);
+  padding: 0 10px;
+}
+
+.integration-toggle .shell-icon {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.integration-toggle[aria-expanded="true"] .shell-icon {
+  transform: rotate(180deg);
+}
+
 @media (hover: hover) {
   .sidenav a:hover,
+  .account-link:hover,
   .navigation-toggle:hover,
   .integration-toggle:hover,
   .account-toggle:hover {
     background: var(--surface-muted);
-    color: var(--text);
   }
 }
 
 .sidenav a[aria-current="page"],
-.navigation-toggle[aria-expanded="true"],
+.account-link[aria-current="page"],
+.account-toggle:is([aria-current="location"], [aria-expanded="true"]),
 .integration-toggle[aria-current="location"] {
   background: var(--accent-soft);
   color: var(--accent-soft-text);
+  font-weight: 600;
 }
 
-.integration-nav {
-  margin-block-start: var(--space-2);
-  padding-block-start: var(--space-2);
-  border-block-start: 1px solid var(--border);
-}
-
-.integration-toggle {
-  max-inline-size: 100%;
-  min-inline-size: 44px;
-}
-
-.integration-heading,
+/* Only the drawer collapses the integrations; the sidebar lists them under a heading. */
+.sidebar[data-compact="true"] .integration-heading,
 .sidebar[data-compact="false"] .integration-toggle,
 .sidebar[data-compact="true"] .integration-toggle[aria-expanded="false"] + .integration-links {
   display: none;
 }
 
-.integration-toggle .shell-icon:last-child,
-.account-toggle .shell-icon {
-  inline-size: 16px;
-  block-size: 16px;
+.shell-icon {
+  flex: none;
 }
 
 .account-menu {
   position: relative;
   flex: none;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) 10px;
   border-block-start: 1px solid var(--border);
 }
 
 .account-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   inline-size: 100%;
   min-inline-size: 44px;
+  padding: var(--space-1) var(--space-2);
 }
 
 .account-initials {
   display: grid;
   flex: none;
-  inline-size: 34px;
-  block-size: 34px;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
   place-items: center;
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent-soft-text);
   font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.account-toggle:is([aria-current="location"], [aria-expanded="true"]) .account-initials {
+  background: var(--surface);
 }
 
 .account-label {
   flex: 1;
-  font-size: var(--text-sm);
-}
-
-.account-panel {
-  padding: var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-
-.account-email {
+  min-inline-size: 0;
   overflow: hidden;
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sidebar[data-compact="true"] :is(.account-panel, .integration-links) {
-  /* Keep the last control clear of floating browser controls when revealing the panel. */
-  scroll-margin-block-end: calc(4rem + env(safe-area-inset-bottom, 0px));
+.account-panel {
+  position: absolute;
+  inset-block-end: calc(100% + var(--space-1));
+  inset-inline: 10px;
+  z-index: 1;
+  max-block-size: calc(100vh - var(--topbar-height) - 5rem);
+  overflow-y: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
-.sidebar[data-compact="true"] :is(.sidenav a, .account-panel select, .account-panel button) {
+.account-link {
+  margin-inline: -10px;
+  margin-block-end: var(--space-2);
+}
+
+.account-email {
+  margin-block-end: var(--space-1);
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Keep the account entry and its menu clear of floating browser controls. */
+.sidebar[data-compact="true"] .account-menu {
+  padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+}
+
+.sidebar[data-compact="true"] :is(.account-panel, .integration-links) {
+  scroll-margin-block-end: 28px;
+}
+
+.sidebar[data-compact="true"]
+  :is(.sidenav a, .account-panel select, .account-panel :is(a, button)) {
   min-inline-size: 44px;
   min-block-size: 44px;
 }
+
+/* A short window needs its height for the page. The open drawer still hangs from the bar. */
+@media (max-height: 500px) {
+  .sidebar[data-compact="true"][data-open="false"] {
+    position: static;
+  }
+}
+
+.layout main {
+  padding: var(--space-4) var(--page-gutter) var(--space-6);
+}
+
+@media (min-width: 760px) {
+  :root {
+    --topbar-height: 0px;
+    --page-gutter: 28px;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    align-self: start;
+    block-size: 100vh;
+    border-inline-end: 1px solid var(--border);
+  }
+
+  @supports (height: 100dvh) {
+    .sidebar {
+      block-size: 100dvh;
+    }
+  }
+
+  .topbar {
+    flex: none;
+    block-size: auto;
+    min-block-size: 64px;
+    padding: var(--space-2) 10px 0;
+    border: 0;
+  }
+
+  .topbar-space {
+    flex: 1;
+  }
+
+  .sidebar-inner:not([hidden]) {
+    position: static;
+    flex: 1;
+    inline-size: auto;
+    min-block-size: 0;
+    block-size: auto;
+  }
+
+  .layout main {
+    padding-block: 26px 36px;
+  }
+}
+
+@media (forced-colors: active) {
+  .sidenav::after {
+    background: none;
+  }
+}
+
+/* ===== End of application shell ===== */
 
 main {
   min-width: 0;
@@ -530,91 +699,9 @@ main {
   max-width: var(--content-wide);
 }
 
-@media (min-width: 480px) {
-  .topbar .logo-word {
-    display: inline;
-  }
-}
-
-/*
- * Below this width the navigation row sits under the top bar in normal flow. A sticky bar
- * would cut through that row as the page scrolls, so the two scroll away together.
- */
 @media (min-width: 960px) {
-  .topbar {
-    position: sticky;
-  }
-
-  .layout {
-    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-  }
-
-  .sidebar {
-    border-inline-end: 1px solid var(--border);
-    border-block-end: 0;
-  }
-
-  .sidebar-inner:not([hidden]) {
-    --sidebar-top: var(--topbar-height);
-    position: sticky;
-    inset-block-start: var(--sidebar-top);
-    z-index: 6;
-    display: flex;
-    flex-direction: column;
-    block-size: calc(100svh - var(--sidebar-top));
-  }
-
-  /* Follow Safari's collapsing toolbar, which the small viewport height does not. */
-  @supports (height: 100dvh) {
-    .sidebar-inner:not([hidden]) {
-      block-size: calc(100dvh - var(--sidebar-top));
-    }
-  }
-
-  .sidenav {
-    flex: 1;
-    padding: var(--space-4) var(--space-3);
-    overflow-y: auto;
-  }
-
-  .integration-nav {
-    margin-block-start: var(--space-3);
-    padding-block-start: var(--space-3);
-  }
-
-  .integration-heading {
-    display: block;
-    margin: 0 var(--space-3) var(--space-2);
-    color: var(--muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-  }
-
-  .account-menu {
-    padding-inline: var(--space-3);
-  }
-
-  .account-panel {
-    position: absolute;
-    inset-block-end: calc(100% + var(--space-1));
-    inset-inline: var(--space-3);
-    z-index: 8;
-    max-block-size: 60vh;
-    overflow-y: auto;
-  }
-
   main {
     padding: var(--space-6) var(--space-6) var(--space-7);
-  }
-}
-
-@media (max-height: 500px) {
-  .topbar {
-    position: static;
-  }
-
-  .sidebar-inner:not([hidden]) {
-    --sidebar-top: 0px;
   }
 }
 
@@ -1653,37 +1740,36 @@ input[readonly] {
   border: 1px solid var(--border);
 }
 
-.skeleton-nav {
+/* Phones load with the top bar alone, because the navigation starts closed. */
+.sidebar-inner.skeleton-sidebar {
+  display: none;
+}
+
+.sidenav.skeleton-nav {
   display: flex;
-  gap: var(--space-3);
+  flex-direction: column;
+  gap: var(--space-2);
   overflow: hidden;
-  padding: var(--space-4);
+  padding: var(--space-4) 10px;
 }
 
 .skeleton-nav > .skeleton {
-  flex: 0 0 6rem;
+  flex: 0 0 28px;
   border: 1px solid var(--border);
 }
 
 .skeleton-sidebar-footer {
-  display: flex;
-  justify-content: flex-end;
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) 10px;
   border-top: 1px solid var(--border);
 }
 
 .skeleton-sidebar-footer > .skeleton {
-  width: 44px;
   height: 44px;
 }
 
-@media (min-width: 960px) {
-  .skeleton-nav {
-    flex-direction: column;
-  }
-
-  .skeleton-nav > .skeleton {
-    flex-basis: var(--space-6);
+@media (min-width: 760px) {
+  .sidebar-inner.skeleton-sidebar {
+    display: flex;
   }
 }
 
@@ -2731,6 +2817,7 @@ input[aria-invalid="true"] {
   input:not([type="checkbox"]):not([type="radio"]),
   select,
   .sidenav a,
+  .account-link,
   .tabs a,
   .topbar .brand,
   .checkbox,
@@ -3008,6 +3095,8 @@ input[aria-invalid="true"] {
 
 @media (forced-colors: active) {
   .sidenav a[aria-current="page"],
+  .account-link[aria-current="page"],
+  .account-toggle[aria-current="location"],
   .integration-toggle[aria-current="location"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
