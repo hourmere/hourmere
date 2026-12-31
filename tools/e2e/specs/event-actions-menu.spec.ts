@@ -48,6 +48,12 @@ async function swipeFromEnd(page: Page) {
         touchPoints: [{ x: 8, y }],
       })
     }
+    // Rest before lifting: leftover momentum would keep scrolling into the next window size.
+    await page.waitForTimeout(150)
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: 8, y: 310 }],
+    })
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   } finally {
     await session.detach()
