@@ -103,10 +103,10 @@ describe('Slack settings', () => {
         // Source-copy negative control: removing the scoped rule restores the original
         // nowrap behavior and must fail the same rendered-button assertion.
         sheet.textContent = styles.replace(/\.slack-integrations \.button\s*\{[^}]*\}/, '')
-        const toggle = buttons[0]
-        expect(toggle).toBeDefined()
+        const action = [...buttons].find((button) => button.matches('.button'))
+        expect(action).toBeDefined()
         expect(() =>
-          expect(getComputedStyle(toggle as Element).whiteSpace).toBe('normal'),
+          expect(getComputedStyle(action as Element).whiteSpace).toBe('normal'),
         ).toThrow()
       } finally {
         sheet.remove()

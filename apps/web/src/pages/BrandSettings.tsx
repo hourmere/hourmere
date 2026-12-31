@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useRef, useState } from 'react'
 import { api, type Schemas, unwrap } from '../api/client.ts'
 import { errorMessage, isOrganizationContextChanged, RequestError } from '../api/errors.ts'
 import { loadBrandLogo } from '../api/resources.ts'
+import { DisclosureButton } from '../components/DisclosureButton.tsx'
 import { Field } from '../components/forms.tsx'
 import { useLoad, useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
@@ -23,6 +24,7 @@ export function BrandSettings({
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const [opened, setOpened] = useState(false)
   const access = permissionView ?? (canManage ? manageBranding : undefined)
   const editable = access?.update || access?.upload
   return (
@@ -43,18 +45,19 @@ export function BrandSettings({
         </p>
       ) : (
         <>
-          <button
-            type="button"
-            className="button"
-            aria-expanded={open}
-            aria-controls="branding-editor"
-            onClick={() => setOpen(true)}
-            disabled={open}
+          <DisclosureButton
+            open={open}
+            controls="branding-editor"
+            onToggle={() => {
+              setOpen(!open)
+              setOpened(true)
+            }}
           >
             {t(editable ? 'Manage branding' : 'View team branding')}
-          </button>
-          {open && (
-            <div id="branding-editor">
+          </DisclosureButton>
+          {/* Closing only hides the editor, so changes that are not saved yet stay in it. */}
+          {opened && (
+            <div id="branding-editor" hidden={!open}>
               <BrandLoader organizationId={organizationId} access={access} />
             </div>
           )}

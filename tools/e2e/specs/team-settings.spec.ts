@@ -1,6 +1,8 @@
 import { type Response, request } from '@playwright/test'
 import { openAdminNavigation } from '../admin-menu.ts'
 import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
+import { openInLocale, ROW_WIDTHS } from '../record-rows.ts'
+import { widenText } from '../wide-text.ts'
 
 function isTeamUpdate(response: Response) {
   return new URL(response.url()).pathname === '/api/auth/organization/update'
@@ -224,3 +226,63 @@ for (const state of ['revoked', 'expired'] as const) {
     await expect(address).toHaveValue('FixtureTeam')
   })
 }
+
+for (const locale of ['en', 'zh-CN'] as const)
+  test(`sections open and close from full-width rows ${locale}`, async ({
+    page,
+    app,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'The check sets its own viewport widths')
+    await app.authorizeTeamSession()
+    await openInLocale(page, app, '/app/team/settings', locale)
+    const zh = locale === 'zh-CN'
+    const main = page.getByRole('main')
+    const rows = [
+      [zh ? '管理品牌设置' : 'Manage branding', '#branding-editor'],
+      [zh ? 'Slack 预约通知' : 'Slack booking notifications', '#slack-settings'],
+      [zh ? 'Webhook' : 'Webhooks', '#webhook-settings'],
+    ] as const
+    for (const [name, section] of rows) {
+      const row = main.getByRole('button', { name, exact: true })
+      await expect(row).toHaveAttribute('aria-expanded', 'false')
+      await row.press('Enter')
+      await expect(row).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.locator(section)).toBeVisible()
+      await row.press('Enter')
+      await expect(row).toHaveAttribute('aria-expanded', 'false')
+      await expect(page.locator(section)).toBeHidden()
+      await row.press('Enter')
+    }
+    const add = main.getByRole('button', { name: zh ? '添加 Webhook' : 'Add webhook', exact: true })
+    await expect(add).toBeVisible()
+    for (const wide of [false, true]) {
+      if (wide) await widenText(page)
+      for (const width of ROW_WIDTHS) {
+        await page.setViewportSize({ width, height: 900 })
+        const label = `${width}px${wide ? ' in wide text' : ''}`
+        const found = await main.evaluate((element) => {
+          const root = document.documentElement
+          return {
+            fits: root.scrollWidth <= root.clientWidth,
+            // Each row spans its card, like the disclosure below the cards.
+            rows: [...element.querySelectorAll('.disclosure-button')].map((row) => {
+              const card = row.closest('.panel') as HTMLElement
+              const style = getComputedStyle(card)
+              const inner =
+                card.clientWidth -
+                Number.parseFloat(style.paddingLeft) -
+                Number.parseFloat(style.paddingRight)
+              return Math.round(inner - row.getBoundingClientRect().width)
+            }),
+          }
+        })
+        expect(found, label).toEqual({ fits: true, rows: [0, 0, 0] })
+        const box = await add.boundingBox()
+        const card = await page.locator('#webhook-settings').boundingBox()
+        if (!box || !card) throw new Error('The webhook section must be on the page')
+        expect(box.width, `${label}: the button is as wide as its label`).toBeLessThan(
+          card.width * 0.8,
+        )
+      }
+    }
+  })

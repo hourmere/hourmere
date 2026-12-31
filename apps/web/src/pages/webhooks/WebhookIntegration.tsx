@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { DisclosureButton } from '../../components/DisclosureButton.tsx'
 import { EntitlementHint } from '../../EntitlementHint.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { useMe } from '../../session.tsx'
@@ -69,24 +70,22 @@ export function WebhookIntegration() {
 
   return (
     <div>
-      <button
-        className="button"
-        type="button"
-        disabled={saving}
-        aria-expanded={open}
-        aria-controls={open ? 'webhook-settings' : undefined}
-        onClick={() => {
-          if (!open || confirmLeave()) setOpen(!open)
-        }}
-      >
-        {t('Webhooks')}
-      </button>
+      {/* The row heads the section it opens, and takes the focus when a control in it goes away. */}
+      <h3 id="webhook-settings-heading" className="disclosure-heading" ref={heading} tabIndex={-1}>
+        <DisclosureButton
+          open={open}
+          controls="webhook-settings"
+          disabled={saving}
+          onToggle={() => {
+            if (!open || confirmLeave()) setOpen(!open)
+          }}
+        >
+          {t('Webhooks')}
+        </DisclosureButton>
+      </h3>
       <EntitlementHint keys={['webhooks', 'webhooks.destinations']} />
       {open && (
         <section id="webhook-settings" className="stack" aria-labelledby="webhook-settings-heading">
-          <h3 id="webhook-settings-heading" ref={heading} tabIndex={-1}>
-            {t('Webhooks')}
-          </h3>
           <WebhookSettings
             organizationId={organizationId}
             userId={me.user.id}

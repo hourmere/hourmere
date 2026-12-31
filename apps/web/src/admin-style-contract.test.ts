@@ -52,6 +52,13 @@ describe('admin polish CSS protections', () => {
     expect(rule(summary)).toContain('list-style: none;')
     expect(rule(`${summary}::-webkit-details-marker`)).toContain('display: none;')
     expect(rule(`${summary}::after`)).toContain('border: solid var(--muted);')
+    // The button form of the row looks the same.
+    for (const [row, button] of [
+      [summary, '.disclosure-button'],
+      [`${summary}::after`, '.disclosure-button::after'],
+    ] as const)
+      for (const line of rule(row).match(/(?:background|min-height|border|padding): .*;/g) ?? [])
+        expect(rule(button)).toContain(line)
   })
 
   it('uses one six-step type scale throughout the shared stylesheet', () => {

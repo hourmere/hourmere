@@ -26,7 +26,8 @@
   margin-top: 0;
 }
 
-.webhook-actions.form-actions {
+.webhook-actions.form-actions,
+.webhook-list > .form-actions {
   margin: 0;
 }
 

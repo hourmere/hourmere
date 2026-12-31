@@ -52,6 +52,23 @@ describe('branding settings', () => {
     expect(within(form).getAllByText('Powered by Hourmere')).toHaveLength(2)
   })
 
+  it('collapses and reopens its editor without losing an unsaved colour', async () => {
+    const api = fakeApi({ ...signedInAs(ME), ...profile(), [READ]: () => json(200, BRAND) })
+    const form = await open()
+    const colour = within(form).getByLabelText<HTMLInputElement>('Primary colour')
+    fireEvent.change(colour, { target: { value: '#123456' } })
+    const toggle = screen.getByRole('button', { name: 'Manage branding' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    await userEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('form', { name: 'Edit branding' })).toBeNull()
+    await userEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('form', { name: 'Edit branding' })).toBe(form)
+    expect(colour.value).toBe('#123456')
+    expect(api.to(READ)).toHaveLength(1)
+  })
+
   it('previews unsaved colours with readable light and dark booking samples', async () => {
     const api = fakeApi({ ...signedInAs(ME), ...profile(), [READ]: () => json(200, BRAND) })
     const form = await open()

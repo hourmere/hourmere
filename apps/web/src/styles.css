@@ -4380,6 +4380,64 @@ details.panel[open] > summary {
   }
 }
 
+/* The same row as a button, for a section that loads when it opens or asks before it closes. */
+.disclosure-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  width: 100%;
+  max-width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: var(--control);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.disclosure-button::after {
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline-end: var(--space-1);
+  border: solid var(--muted);
+  border-width: 0 1.6px 1.6px 0;
+  transform: translateY(-2px) rotate(45deg);
+  content: "";
+}
+
+.disclosure-button[aria-expanded="true"]::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.disclosure-button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .disclosure-button:hover:not(:disabled) {
+    background: var(--control-hover);
+  }
+}
+
+@media (pointer: coarse) {
+  .disclosure-button {
+    min-height: 44px;
+  }
+}
+
+.disclosure-heading {
+  margin: 0;
+}
+
 .enterprise-settings > summary .hint {
   display: block;
   margin: 0;
@@ -4729,7 +4787,7 @@ legend + .choice-grid {
 }
 
 /* An editor that opens under its button. */
-:is(#branding-editor, #slack-settings) {
+:is(#branding-editor, #slack-settings, #webhook-settings) {
   margin-top: var(--space-3);
 }
 

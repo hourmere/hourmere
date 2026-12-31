@@ -6,6 +6,7 @@ import {
   isOrganizationContextChanged,
 } from '../api/errors.ts'
 import { BreakableText } from '../components/BreakableText.tsx'
+import { DisclosureButton } from '../components/DisclosureButton.tsx'
 import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useLoad, useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
@@ -28,17 +29,15 @@ export function SlackIntegrations({ organizationId }: { organizationId: string }
   const confirmLeave = useConfirmLeave()
   return (
     <div>
-      <button
-        type="button"
-        className="button"
-        aria-expanded={open}
-        aria-controls="slack-settings"
-        onClick={() => {
+      <DisclosureButton
+        open={open}
+        controls="slack-settings"
+        onToggle={() => {
           if (!open || confirmLeave()) setOpen(!open)
         }}
       >
         {t('Slack booking notifications')}
-      </button>
+      </DisclosureButton>
       <EntitlementHint keys={['slack', 'slack.destinations']} />
       {open && (
         <div id="slack-settings">

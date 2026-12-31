@@ -65,6 +65,10 @@ describe('Webhooks in Settings → Integrations', () => {
     expect(api.to(LIST)).toHaveLength(0)
     await userEvent.click(toggle)
     expect(await integrations.findByText('No webhook endpoints yet.')).toBeTruthy()
+    // The row is the section's only heading.
+    expect(integrations.getAllByText('Webhooks')).toEqual([toggle])
+    expect(integrations.getAllByRole('heading', { name: 'Webhooks' })).toHaveLength(1)
+    expect(integrations.getByRole('region', { name: 'Webhooks' })).toBeTruthy()
     expect(api.to(LIST)).toHaveLength(1)
     expect(api.to(LIST)[0]?.headers.get('x-expected-organization-id')).toBe(me.organization.id)
   })

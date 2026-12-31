@@ -120,7 +120,7 @@ export function WebhookList({
       ) : (
         <p>{t('No webhook endpoints yet.')}</p>
       )}
-      <div className="webhook-actions form-actions">
+      <div className="form-actions">
         <button
           type="button"
           className="button button-primary button-wrap"
