@@ -49,6 +49,13 @@ export const tokens = {
   '--hm-color-success-text': '#11603a', // 7:1 on --success-soft
   '--hm-color-error-text': danger, // 6:1 on white and on --danger-soft
   '--hm-color-focus': cobalt,
+  '--hm-color-control': '#e9edf6', // fill of secondary buttons, tags and disclosures
+  '--hm-color-control-hover': '#dde3ef',
+  '--hm-color-success-strong': '#2a9d5f', // graphics only: 3:1 or more against the backgrounds
+  '--hm-color-warning-soft': '#fff4e0',
+  '--hm-color-warning-border': '#f1c98a',
+  '--hm-color-warning-text': '#8a4b00', // 6:1 on --warning-soft
+  '--hm-color-warning-strong': '#c26f00', // graphics only
   // Type, shape, space
   '--hm-font-sans': 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif',
   '--hm-font-mono': 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace',
@@ -87,5 +94,12 @@ export const darkTokens = {
   '--hm-color-success-text': '#9fe0bd',
   '--hm-color-error-text': '#ff9a94', // 7:1 on --surface
   '--hm-color-focus': '#8faeff',
+  '--hm-color-control': '#243050',
+  '--hm-color-control-hover': '#2e3b60',
+  '--hm-color-success-strong': '#31a366',
+  '--hm-color-warning-soft': '#2b2110',
+  '--hm-color-warning-border': '#6b4c16',
+  '--hm-color-warning-text': '#ffc978',
+  '--hm-color-warning-strong': '#f2a33a',
   '--hm-shadow': 'none',
 } as const satisfies Partial<Record<keyof typeof tokens, string>>

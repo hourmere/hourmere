@@ -56,7 +56,12 @@ export function ConfirmationDialog({
       <h2 id={headingId}>{heading}</h2>
       <p id={descriptionId}>{description}</p>
       <div className="form-actions">
-        <button type="button" className="button" ref={cancel} onClick={() => close(onCancel)}>
+        <button
+          type="button"
+          className="button button-quiet"
+          ref={cancel}
+          onClick={() => close(onCancel)}
+        >
           {t('Cancel')}
         </button>
         <button

@@ -106,7 +106,7 @@ export function ConfirmAction({
         <button
           ref={cancel}
           type="button"
-          className="button button-small"
+          className="button button-small button-quiet"
           onClick={() => setConfirming(false)}
           disabled={busy}
         >

@@ -111,6 +111,7 @@ export function SsoLinkRetirement({
                   <ConfirmAction
                     key={`${selected.id}:${selected.generation}`}
                     label="Retire identity link"
+                    className="button-quiet-danger"
                     prompt="Retire this identity link?"
                     confirmLabel="Retire identity link"
                     busyLabel="Saving…"

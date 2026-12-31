@@ -160,7 +160,7 @@ export function RoutingRulesEditor({
                       />
                       <button
                         type="button"
-                        className="button button-small"
+                        className="button button-small button-quiet-danger"
                         onClick={() => {
                           const remaining = rules.filter(({ id }) => id !== rule.id)
                           onRulesChange(remaining)
@@ -334,7 +334,7 @@ function RuleCondition({
         <div className="question-actions">
           <button
             type="button"
-            className="button button-small"
+            className="button button-small button-quiet-danger"
             aria-label={t('Remove condition: {0}', { '0': name })}
             onClick={onRemove}
           >
@@ -395,7 +395,7 @@ function ConditionValue({
           <div className="question-actions">
             <button
               type="button"
-              className="button button-small"
+              className="button button-small button-quiet-danger"
               onClick={() =>
                 onChange({
                   ...condition,

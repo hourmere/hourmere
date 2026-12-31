@@ -487,7 +487,7 @@ export function CalendarsPage() {
                       </p>
                     </div>
                     <span
-                      className={`badge${reconnect || permissionReview ? ' badge-danger' : ''}`}
+                      className={`badge ${reconnect || permissionReview || (connection.provider === 'caldav' && connection.lastError) ? 'badge-warning' : 'badge-success'}`}
                     >
                       {reconnect
                         ? t('Reconnect required')
@@ -837,6 +837,7 @@ export function CalendarsPage() {
                         )}
                       <ConfirmAction
                         label={t('Disconnect')}
+                        className="button-quiet-danger"
                         accessibleLabel={t('Disconnect {0}', {
                           '0': connection.accountEmail ?? `${providerName(connection)} account`,
                         })}

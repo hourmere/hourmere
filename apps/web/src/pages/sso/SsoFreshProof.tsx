@@ -332,7 +332,7 @@ export function SsoFreshProof({
         >
           {t(action)}
         </button>
-        <button type="button" className="button" disabled={busy} onClick={onCancel}>
+        <button type="button" className="button button-quiet" disabled={busy} onClick={onCancel}>
           {t('Cancel')}
         </button>
       </div>

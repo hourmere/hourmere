@@ -296,7 +296,7 @@ export function CalDavConnect({
           </div>
         </fieldset>
         <div>
-          <button type="button" className="button" onClick={close}>
+          <button type="button" className="button button-quiet" onClick={close}>
             {t('Cancel')}
           </button>
         </div>

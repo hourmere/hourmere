@@ -308,7 +308,7 @@ export function InvitationRow({
           <button
             ref={start}
             type="button"
-            className="button button-small"
+            className="button button-small button-quiet-danger"
             disabled={busy || conflict || needsCheck}
             onClick={() => setConfirming(true)}
           >
@@ -352,7 +352,7 @@ export function InvitationRow({
             <button
               ref={keep}
               type="button"
-              className="button button-small"
+              className="button button-small button-quiet"
               disabled={busy}
               onClick={() => setConfirming(false)}
             >

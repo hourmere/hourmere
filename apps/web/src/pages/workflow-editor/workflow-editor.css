@@ -26,8 +26,9 @@
 .workflow-translation,
 .workflow-preview-email {
   padding: var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
+  background: var(--bg);
 }
 
 .workflow-preview-email > h3,

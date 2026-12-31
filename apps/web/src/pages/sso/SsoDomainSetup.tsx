@@ -239,7 +239,7 @@ export function SsoDomainSetup({
                 </>
               )}
               <button
-                className="button button-small"
+                className="button button-small button-quiet-danger"
                 type="button"
                 disabled={busy}
                 aria-label={t('Retire domain {domain}', { domain: domain.name })}
@@ -369,7 +369,12 @@ function DomainConfirmation({
         <button className="button button-small button-danger" type="button" onClick={onConfirm}>
           {t(rotate ? 'Rotate challenge' : 'Retire domain')}
         </button>
-        <button className="button button-small" type="button" ref={cancel} onClick={onCancel}>
+        <button
+          className="button button-small button-quiet"
+          type="button"
+          ref={cancel}
+          onClick={onCancel}
+        >
           {t('Cancel')}
         </button>
       </div>

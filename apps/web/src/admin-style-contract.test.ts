@@ -17,10 +17,41 @@ describe('admin polish CSS protections', () => {
     expect(rule('.empty-actions > .button')).toContain('white-space: normal;')
   })
 
-  it('gives editor checkboxes a 24px target even beside interactive field hints', () => {
-    const controls = rule('.editor input:is([type="checkbox"], [type="radio"])')
+  it('gives every checkbox a 24px target around a mark of normal size', () => {
+    const controls = rule('input[type="checkbox"],\ninput[type="radio"]')
     expect(controls).toContain('width: 1.5rem;')
     expect(controls).toContain('height: 1.5rem;')
+    const mark = rule(':is(input[type="checkbox"], input[type="radio"])::before')
+    expect(mark).toContain('width: 1.125rem;')
+    expect(mark).toContain('border: 1.5px solid var(--border-strong);')
+  })
+
+  it('draws switches at 40 by 24 inside a 44px target, visible in forced colors', () => {
+    expect(rule('button.switch')).toContain('width: max(44px, 2.5rem);')
+    expect(rule('button.switch')).toContain('height: max(44px, 1.5rem);')
+    expect(rule('.checkbox:has(> .switch)')).toContain('min-height: 44px;')
+    const track = rule('.switch::before,\ninput[type="checkbox"].switch::before')
+    expect(track).toContain('width: 2.5rem;')
+    expect(track).toContain('height: 1.5rem;')
+    expect(track).toContain('border: 1px solid transparent;')
+    expect(styles).toMatch(/@media \(forced-colors: active\)[^@]*\.switch[^@]*Highlight;/)
+  })
+
+  it('separates primary, secondary and quiet buttons without outlines', () => {
+    const base = rule('.button')
+    expect(base).toContain('background: var(--control);')
+    // Transparent on screen, but drawn when forced colors drop the fill.
+    expect(base).toContain('border: 1px solid transparent;')
+    expect(rule('.button-primary')).toContain('background: var(--accent);')
+    expect(rule('.button-quiet,\n.button-quiet-danger')).toContain('background: transparent;')
+    expect(styles).toMatch(/\n\.button-quiet-danger \{\s*color: var\(--error-text\);/)
+  })
+
+  it('replaces the native disclosure triangle in Safari too', () => {
+    const summary = ':is(details.panel, .disclosure) > summary'
+    expect(rule(summary)).toContain('list-style: none;')
+    expect(rule(`${summary}::-webkit-details-marker`)).toContain('display: none;')
+    expect(rule(`${summary}::after`)).toContain('border: solid var(--muted);')
   })
 
   it('uses one six-step type scale throughout the shared stylesheet', () => {
@@ -64,10 +95,14 @@ describe('admin polish CSS protections', () => {
     )
   })
 
-  it('styles success notices and distinguishes neutral badges in dark mode', () => {
+  it('styles success notices and keeps tags, quiet states and warnings apart', () => {
     expect(rule('.alert-success')).toContain('border-color: var(--success-border);')
     expect(rule('.alert-success')).toContain('background: var(--success-soft);')
-    expect(rule('.badge')).toContain('border: 1px solid var(--border-strong);')
+    expect(rule('.badge')).toContain('background: var(--control);')
+    expect(rule('.badge-success::before,\n.badge-warning::before')).toContain(
+      'border: 3.5px solid var(--success-strong);',
+    )
+    expect(rule('.badge-warning')).toContain('border-color: var(--warning-border);')
     expect(rule('.event-type-inactive th[scope="row"] a')).toContain('color: var(--muted);')
     expect(rule('.event-type-inactive')).toContain('background: var(--bg);')
   })
@@ -153,8 +188,6 @@ describe('admin polish CSS protections', () => {
     const coarse = styles.slice(styles.indexOf('@media (pointer: coarse)'))
     const controls = coarse.slice(0, coarse.indexOf('  .breadcrumb'))
     for (const selector of [
-      '.button,',
-      '.button-small,',
       'input:not([type="checkbox"]):not([type="radio"]),',
       'select,',
       '.sidenav a,',
@@ -165,6 +198,7 @@ describe('admin polish CSS protections', () => {
       expect(controls).toContain(selector)
     expect(controls).toContain('min-height: 44px;')
     expect(controls).toContain('min-width: 44px;')
+    expect(rule('.button::after')).toContain('inset-block: min(0px, calc((100% - 44px) / 2));')
     expect(rule('input.mono,\nselect.mono,\ntextarea.mono')).toContain(
       'font-size: max(16px, var(--text-md));',
     )

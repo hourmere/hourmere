@@ -32,6 +32,13 @@
   --success-text: var(--hm-color-success-text);
   --error-text: var(--hm-color-error-text);
   --focus: var(--hm-color-focus);
+  --control: var(--hm-color-control);
+  --control-hover: var(--hm-color-control-hover);
+  --success-strong: var(--hm-color-success-strong);
+  --warning-soft: var(--hm-color-warning-soft);
+  --warning-border: var(--hm-color-warning-border);
+  --warning-text: var(--hm-color-warning-text);
+  --warning-strong: var(--hm-color-warning-strong);
 
   /* Type, shape, space */
   --font: var(--hm-font-sans);
@@ -42,8 +49,9 @@
   --text-lg: var(--hm-text-lg);
   --text-xl: var(--hm-text-xl);
   --text-2xl: var(--hm-text-2xl);
-  --radius: var(--hm-radius);
-  --radius-small: var(--hm-radius-small);
+  /* Cards are rounder than controls; emails and embeds keep the shared radii. */
+  --radius: 14px;
+  --radius-small: 9px;
   --space-1: var(--hm-space-1);
   --space-2: var(--hm-space-2);
   --space-3: var(--hm-space-3);
@@ -96,6 +104,20 @@
   --dark-error-text: var(--hm-dark-color-error-text);
   --light-focus: var(--hm-light-color-focus);
   --dark-focus: var(--hm-dark-color-focus);
+  --light-control: var(--hm-light-color-control);
+  --dark-control: var(--hm-dark-color-control);
+  --light-control-hover: var(--hm-light-color-control-hover);
+  --dark-control-hover: var(--hm-dark-color-control-hover);
+  --light-success-strong: var(--hm-light-color-success-strong);
+  --dark-success-strong: var(--hm-dark-color-success-strong);
+  --light-warning-soft: var(--hm-light-color-warning-soft);
+  --dark-warning-soft: var(--hm-dark-color-warning-soft);
+  --light-warning-border: var(--hm-light-color-warning-border);
+  --dark-warning-border: var(--hm-dark-color-warning-border);
+  --light-warning-text: var(--hm-light-color-warning-text);
+  --dark-warning-text: var(--hm-dark-color-warning-text);
+  --light-warning-strong: var(--hm-light-color-warning-strong);
+  --dark-warning-strong: var(--hm-dark-color-warning-strong);
   --light-shadow: var(--hm-light-shadow);
   --dark-shadow: var(--hm-dark-shadow);
   --radius-sm: var(--hm-radius-small);
@@ -113,6 +135,12 @@
   --avatar-text: var(--accent-text);
 
   color-scheme: light;
+}
+
+/* Embeds document their default corners as 10 and 6px; embed.css sets the other presets. */
+.embed-content {
+  --radius: var(--radius-md);
+  --radius-small: var(--radius-sm);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -146,6 +174,13 @@
   --success-text: var(--light-success-text);
   --error-text: var(--light-error-text);
   --focus: var(--light-focus);
+  --control: var(--light-control);
+  --control-hover: var(--light-control-hover);
+  --success-strong: var(--light-success-strong);
+  --warning-soft: var(--light-warning-soft);
+  --warning-border: var(--light-warning-border);
+  --warning-text: var(--light-warning-text);
+  --warning-strong: var(--light-warning-strong);
   --shadow: var(--light-shadow);
   color-scheme: light;
 }
@@ -172,6 +207,13 @@
   --success-text: var(--dark-success-text);
   --error-text: var(--dark-error-text);
   --focus: var(--dark-focus);
+  --control: var(--dark-control);
+  --control-hover: var(--dark-control-hover);
+  --success-strong: var(--dark-success-strong);
+  --warning-soft: var(--dark-warning-soft);
+  --warning-border: var(--dark-warning-border);
+  --warning-text: var(--dark-warning-text);
+  --warning-strong: var(--dark-warning-strong);
   --shadow: var(--dark-shadow);
   color-scheme: dark;
 }
@@ -871,10 +913,12 @@ main {
 
 .field {
   display: grid;
+  align-content: start;
   gap: var(--space-1);
 }
 
 label {
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 
@@ -883,8 +927,8 @@ select,
 textarea {
   min-width: 0;
   width: 100%;
-  min-height: 42px;
-  padding: var(--space-2) var(--space-3);
+  min-height: 40px;
+  padding: 6px var(--space-3);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-small);
   background: var(--surface);
@@ -915,7 +959,7 @@ input[readonly] {
 .hint {
   margin: 0;
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
 }
 
 .form-row {
@@ -942,14 +986,14 @@ input[readonly] {
 }
 
 .api-key-scope {
-  padding: var(--space-3);
-  border: 1px solid var(--border);
+  padding: var(--space-1) var(--space-3) var(--space-3);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
+  background: var(--bg);
 }
 
 .api-key-scope:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--surface-muted);
+  background: var(--accent-soft);
 }
 
 .api-key-scope label {
@@ -961,7 +1005,7 @@ input[readonly] {
 }
 
 .api-key-scope .hint {
-  margin-inline-start: calc(1.2rem + var(--space-2));
+  margin-inline-start: calc(1.5rem + var(--space-2));
 }
 
 .api-key-replacement {
@@ -984,21 +1028,27 @@ input[readonly] {
   }
 }
 
-/* Buttons */
+/*
+ * Buttons come in three weights: secondary (`.button`, a soft fill), primary, and quiet (text
+ * only). A destructive action is quiet red text until its confirmation, which is filled. The
+ * transparent border becomes visible in forced-colors mode, where fills are dropped.
+ */
 
 .button {
+  position: relative;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 42px;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--border-strong);
+  min-height: 38px;
+  padding: var(--space-1) 14px;
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
-  background: var(--surface);
+  background: var(--control);
   color: var(--text);
   font: inherit;
+  font-size: var(--text-sm);
   font-weight: 600;
   line-height: 1.2;
   text-decoration: none;
@@ -1007,7 +1057,7 @@ input[readonly] {
 
 @media (hover: hover) {
   .button:hover {
-    background: var(--surface-muted);
+    background: var(--control-hover);
   }
 }
 
@@ -1017,35 +1067,51 @@ input[readonly] {
 }
 
 .button-primary {
-  border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-text);
 }
 
 @media (hover: hover) {
   .button-primary:hover {
-    border-color: var(--accent-hover);
     background: var(--accent-hover);
   }
 }
 
 .button-danger {
-  border-color: var(--danger);
   background: var(--danger);
   color: var(--danger-text);
 }
 
 @media (hover: hover) {
   .button-danger:hover {
-    border-color: var(--danger-hover);
     background: var(--danger-hover);
   }
 }
 
 .button-small {
-  min-height: 34px;
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--text-sm);
+  min-height: 32px;
+  padding: var(--space-1) 11px;
+}
+
+.button-quiet,
+.button-quiet-danger {
+  padding-inline: var(--space-2);
+  background: transparent;
+  color: var(--link);
+}
+
+.button-quiet-danger {
+  color: var(--error-text);
+}
+
+@media (hover: hover) {
+  .button-quiet:hover {
+    background: var(--control);
+  }
+
+  .button-quiet-danger:hover {
+    background: var(--danger-soft);
+  }
 }
 
 .button-block {
@@ -1074,6 +1140,9 @@ input[readonly] {
   padding: var(--space-3) var(--space-4);
   border: 1px solid;
   border-radius: var(--radius-small);
+
+  /* The usual soft fill would vanish on a tinted message. */
+  --control: var(--surface);
 }
 
 .alert > :last-child {
@@ -1123,14 +1192,16 @@ input[readonly] {
 }
 
 .empty-title {
+  margin-bottom: var(--space-1);
   font-weight: 600;
 }
 
 .empty-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }
 
 .empty-actions > .button {
@@ -1141,11 +1212,37 @@ input[readonly] {
 }
 
 .panel {
-  margin: var(--space-5) 0;
-  padding: var(--space-5);
+  margin: var(--space-4) 0;
+  padding: var(--space-4) 20px 20px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+
+/* The card's own padding ends it; the last block's margin would double that. */
+.panel > :last-child,
+.panel > form > :last-child,
+.panel > form > fieldset > :last-child {
+  margin-bottom: 0;
+}
+
+.panel h2,
+.panel h3 {
+  font-size: var(--text-md);
+}
+
+/* A plain group of fields in a card has no box of its own, only its legend. */
+.panel fieldset:not([class]) {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.panel legend {
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .panel > h2:first-child {
@@ -1166,10 +1263,25 @@ input[readonly] {
 }
 
 .empty {
-  padding: var(--space-5);
+  padding: var(--space-6) 20px;
   background: var(--surface);
-  border: 1px dashed var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
+  text-align: center;
+}
+
+.empty > p:not(.empty-title) {
+  max-width: 30rem;
+  margin-inline: auto;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+/* Inside a card, an empty list needs no second card. */
+.panel .empty {
+  padding: var(--space-4) 0;
+  border-color: transparent;
+  background: transparent;
 }
 
 .empty > :last-child {
@@ -1191,23 +1303,59 @@ input[readonly] {
   margin: 0 0 var(--space-3);
 }
 
+/*
+ * Tags are neutral; `badge-success` is a quiet dot with text, and `badge-warning` is the one
+ * loud state, for things that need attention. The words always carry the meaning.
+ */
 .badge {
   white-space: nowrap;
   display: inline-block;
   margin: 0 var(--space-2);
   padding: 0 var(--space-2);
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--surface-muted);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--control);
   color: var(--muted);
   font-size: var(--text-xs);
-  font-weight: 600;
+  font-weight: 500;
+}
+
+.badge-accent {
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
 }
 
 .badge-danger {
   margin-left: 0;
   background: var(--danger-soft);
-  color: var(--text);
+  color: var(--error-text);
+}
+
+.badge-warning {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+.badge-success {
+  padding-inline: 0;
+  background: transparent;
+}
+
+/* Dots are borders rather than fills, so they survive forced-colors mode. */
+.badge-success::before,
+.badge-warning::before {
+  display: inline-block;
+  margin-inline-end: 6px;
+  border: 3.5px solid var(--success-strong);
+  border-radius: 50%;
+  vertical-align: 1px;
+  content: "";
+}
+
+.badge-warning::before {
+  border-color: var(--warning-strong);
 }
 
 /* Secrets and code */
@@ -1239,7 +1387,7 @@ input[readonly] {
   padding: var(--space-3) var(--space-4);
   overflow-x: auto;
   background: var(--surface-muted);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
   white-space: pre;
   overflow-wrap: normal;
@@ -1286,6 +1434,12 @@ input[readonly] {
   border-radius: var(--radius);
 }
 
+/* Inside a card, a table needs no second outline. */
+.panel .table {
+  border-color: transparent;
+  border-radius: 0;
+}
+
 .table caption {
   margin-bottom: var(--space-2);
   text-align: start;
@@ -1307,6 +1461,29 @@ input[readonly] {
 
 .table tbody tr:last-child > * {
   border-bottom: 0;
+}
+
+/* Record names read as text; the underline appears when a pointer or the keyboard reaches them. */
+:where(.table) th[scope="row"] a,
+.card-title a,
+.schedule-title-link {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+:where(.table) th[scope="row"] a:focus-visible,
+.card-title a:focus-visible,
+.schedule-title-link:focus-visible {
+  text-decoration: underline;
+}
+
+@media (hover: hover) {
+  :where(.table) th[scope="row"] a:hover,
+  .card-title a:hover,
+  .schedule-title-link:hover {
+    text-decoration: underline;
+  }
 }
 
 /* A 1% width in auto layout is "as narrow as the content allows". */
@@ -1825,35 +2002,188 @@ textarea {
   line-height: 1.45;
 }
 
+/*
+ * Checkboxes, radios and switches. The input is a 24px target; the mark drawn inside it keeps
+ * its normal size, and the label extends the target further.
+ */
 input[type="checkbox"],
 input[type="radio"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  place-items: center;
   flex: none;
-  width: 1.2rem;
-  height: 1.2rem;
+  width: 1.5rem;
+  height: 1.5rem;
   min-height: 0;
   margin: 0;
   padding: 0;
-  accent-color: var(--accent);
+  border: 0;
+  background: transparent;
+  vertical-align: middle;
+  cursor: inherit;
+}
+
+:is(input[type="checkbox"], input[type="radio"])::before,
+:is(input[type="checkbox"], input[type="radio"])::after {
+  grid-area: 1 / 1;
+  content: "";
+}
+
+:is(input[type="checkbox"], input[type="radio"])::before {
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  print-color-adjust: exact;
+}
+
+input[type="radio"]::before {
+  border-radius: 50%;
+}
+
+:is(input[type="checkbox"], input[type="radio"]):checked::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+:is(input[type="checkbox"], input[type="radio"])::after {
+  visibility: hidden;
+}
+
+input[type="checkbox"]::after {
+  width: 0.35rem;
+  height: 0.65rem;
+  border: solid var(--accent-text);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+input[type="radio"]::after {
+  border: 0.25rem solid var(--accent-text);
+  border-radius: 50%;
+}
+
+:is(input[type="checkbox"], input[type="radio"]):checked::after {
+  visibility: visible;
+}
+
+:is(input[type="checkbox"], input[type="radio"]):disabled {
+  opacity: 0.6;
+}
+
+input:is([type="checkbox"], [type="radio"])[aria-invalid="true"]::before {
+  border-color: var(--danger);
+}
+
+/* A switch turns a whole record on or off: a native checkbox or a `role="switch"` button. */
+button.switch,
+input[type="checkbox"].switch {
+  display: inline-grid;
+  place-content: center;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  cursor: pointer;
+}
+
+button.switch {
+  width: max(44px, 2.5rem);
+  height: max(44px, 1.5rem);
+}
+
+input[type="checkbox"].switch {
+  width: 2.5rem;
+}
+
+.switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.checkbox:has(> .switch) {
+  min-height: 44px;
+}
+
+.switch::before,
+.switch::after,
+input[type="checkbox"].switch::before,
+input[type="checkbox"].switch::after {
+  grid-area: 1 / 1;
+  visibility: visible;
+  content: "";
+}
+
+.switch::before,
+input[type="checkbox"].switch::before {
+  width: 2.5rem;
+  height: 1.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  background: var(--border-strong);
+  background-clip: border-box;
+  print-color-adjust: exact;
+}
+
+.switch::after,
+input[type="checkbox"].switch::after {
+  width: 0;
+  height: 0;
+  border: 0.625rem solid #ffffff;
+  border-radius: 50%;
+  transform: translateX(-0.5rem);
+}
+
+:is(.switch[aria-checked="true"], input[type="checkbox"].switch:checked)::before {
+  background: var(--success-strong);
+}
+
+:is(.switch[aria-checked="true"], input[type="checkbox"].switch:checked)::after {
+  transform: translateX(0.5rem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .switch::before,
+  .switch::after {
+    transition:
+      background-color 120ms ease-out,
+      transform 120ms ease-out;
+  }
+}
+
+@media (forced-colors: active) {
+  :is(.switch[aria-checked="true"], input[type="checkbox"].switch:checked)::before {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
 }
 
 .checkbox {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   min-height: 34px;
   font-weight: 500;
   cursor: pointer;
+}
+
+/* Line the drawn box, rather than its larger target, up with the fields around it. */
+.checkbox > input:not(.switch) {
+  margin-inline-start: -3px;
+}
+
+.checkbox > .switch {
+  margin-inline-end: var(--space-1);
 }
 
 /* Keep the actual export control at least 24px even with fractional root font sizes. */
 .booking-export input[type="checkbox"] {
   min-width: 24px;
   min-height: 24px;
-}
-
-.editor input:is([type="checkbox"], [type="radio"]) {
-  width: 1.5rem;
-  height: 1.5rem;
 }
 
 .optional {
@@ -1914,12 +2244,14 @@ input[type="radio"] {
 
 .calendar-item {
   min-width: 0;
-  padding: var(--space-4);
-  border-width: 1px;
-  border-style: solid;
-  border-color: var(--border);
-  border-radius: var(--radius-small);
   overflow-wrap: anywhere;
+}
+
+.calendar-item + .calendar-item {
+  padding-top: var(--space-4);
+  border-top-width: 1px;
+  border-top-style: solid;
+  border-top-color: var(--border);
 }
 
 .calendar-account-heading {
@@ -2101,12 +2433,6 @@ input[type="radio"] {
   white-space: pre-wrap;
 }
 
-.badge-success {
-  border-color: var(--success-border);
-  background: var(--success-soft);
-  color: var(--success-text);
-}
-
 /* Per-attendee no-show marks inside a narrow bookings-list status cell. */
 .no-show-row-list {
   display: flex;
@@ -2263,14 +2589,16 @@ input[type="radio"] {
   min-width: 0;
   margin: 0;
   padding: var(--space-2);
-  border: 1px solid var(--border-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
   background: var(--bg);
 }
 
+/* Floating a legend moves it off the border, which would otherwise start the fill halfway. */
 .question-legend {
-  padding: 0 var(--space-1);
-  font-weight: 700;
+  float: left;
+  padding: 0;
+  font-weight: 600;
 }
 
 .question-fields {
@@ -2335,8 +2663,8 @@ input[type="radio"] {
 
 .button-icon {
   flex: none;
-  width: 42px;
-  min-width: 42px;
+  width: 40px;
+  min-width: 40px;
   padding-inline: var(--space-2);
   font-size: var(--text-lg);
 }
@@ -2841,8 +3169,18 @@ input[aria-invalid="true"] {
 }
 
 @media (pointer: coarse) {
-  .button,
-  .button-small,
+  .button {
+    min-width: 44px;
+  }
+
+  /* Buttons keep their drawn height; a transparent layer makes them 44px tall to a finger. */
+  .button::after {
+    position: absolute;
+    inset-block: min(0px, calc((100% - 44px) / 2));
+    inset-inline: 0;
+    content: "";
+  }
+
   input:not([type="checkbox"]):not([type="radio"]),
   select,
   .sidenav a,
@@ -2932,14 +3270,11 @@ input[aria-invalid="true"] {
   margin: 0;
 }
 
-/* IDs break anywhere, so without a minimum they leave the short columns one character wide. */
+/* Headers and short labels set the column minimums. Detail values break anywhere, like the
+   IDs, so their column needs a minimum of its own to stay readable. */
 @container data-table (min-width: 880px) {
   .table-audit-log thead th {
     white-space: nowrap;
-  }
-
-  .table-audit-log thead th:nth-child(4) {
-    min-width: 9rem;
   }
 
   .table-audit-log thead th:nth-child(6) {
@@ -2965,7 +3300,7 @@ input[aria-invalid="true"] {
 .metric-cards > div {
   padding: var(--space-4);
   background: var(--surface-muted);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
 }
 
@@ -3003,9 +3338,9 @@ input[aria-invalid="true"] {
   min-width: 0;
   margin: 0;
   padding: var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
-  background: var(--surface);
+  background: var(--bg);
 }
 
 .analytics-chart figcaption {
@@ -3193,8 +3528,9 @@ h3:lang(zh) {
   gap: var(--space-2);
   max-width: 100%;
   padding: var(--space-2);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
+  background: var(--bg);
 }
 
 .durations-editor > button {
@@ -3249,14 +3585,16 @@ h3:lang(zh) {
 .notification-card {
   margin: 0;
   padding: var(--space-2);
-  border: 1px solid var(--border-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
   background: var(--bg);
 }
 
+/* As for `.question-legend`. */
 .notification-card > legend {
-  padding-inline: var(--space-1);
-  font-weight: 700;
+  float: left;
+  padding: 0;
+  font-weight: 600;
 }
 
 .notification-category > .button,
@@ -3289,22 +3627,88 @@ h3:lang(zh) {
   }
 }
 
+/*
+ * Disclosures: a full-width soft row with a chevron. `details.panel` shows only that row until
+ * it opens into a card; `.disclosure` is the same row without a card.
+ */
+details.panel {
+  padding: 0;
+}
+
+details.panel:not([open]) {
+  border-width: 0;
+  background: transparent;
+}
+
+details.panel[open] {
+  padding: 0 20px 20px;
+}
+
+:is(details.panel, .disclosure) > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-3);
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+  background: var(--control);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* Safari before 18.4 ignores list-style for this marker. */
+:is(details.panel, .disclosure) > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (hover: hover) {
+  :is(details.panel, .disclosure) > summary:hover {
+    background: var(--control-hover);
+  }
+}
+
+/* The chevron is two borders, so it survives forced-colors mode. */
+:is(details.panel, .disclosure) > summary::after {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline-end: var(--space-1);
+  border: solid var(--muted);
+  border-width: 0 1.6px 1.6px 0;
+  transform: translateY(-2px) rotate(45deg);
+  content: "";
+}
+
+:is(details.panel, .disclosure)[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.disclosure[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+/* An open card's row reaches the card's edges, where the closed row was. */
+details.panel[open] > summary {
+  margin: -1px -21px var(--space-4);
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+}
+
+@media (pointer: coarse) {
+  :is(details.panel, .disclosure) > summary {
+    min-height: 44px;
+  }
+}
+
 .enterprise-settings > summary .hint {
   display: block;
   margin: 0;
   font-weight: 400;
-}
-
-.enterprise-settings > summary,
-.event-settings-group > summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding-block: 0.25rem;
-}
-
-.enterprise-settings[open] > summary,
-.event-settings-group[open] > summary {
-  margin-bottom: 1rem;
 }
 
 .enterprise-settings > .stack > .panel,
@@ -3312,6 +3716,18 @@ h3:lang(zh) {
   border: 0;
   box-shadow: none;
   padding: 0;
+}
+
+/* A group inside an open group is already inside its card. */
+:is(.event-settings-group, .event-basics) .event-settings-group[open] {
+  padding: 0;
+  border-width: 0;
+  background: transparent;
+}
+
+:is(.event-settings-group, .event-basics) .event-settings-group[open] > summary {
+  margin: 0 0 var(--space-3);
+  border-radius: var(--radius-small);
 }
 
 /* Suppress closed layout boxes without changing the content's display on open.

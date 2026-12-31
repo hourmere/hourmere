@@ -461,11 +461,11 @@ function SettingsDestination({ page }: { page: Destination }) {
             <section className="panel stack" aria-labelledby="deletion-heading">
               <h2 id="deletion-heading">{t('Deletion and recovery')}</h2>
               <div className="form-actions">
-                <Link className="button button-wrap" to={PATHS.deleteAccount}>
+                <Link className="button button-wrap button-quiet-danger" to={PATHS.deleteAccount}>
                   {t('Delete account')}
                 </Link>
                 {!personal && currentOwner && (
-                  <Link className="button button-wrap" to={PATHS.deleteTeam}>
+                  <Link className="button button-wrap button-quiet-danger" to={PATHS.deleteTeam}>
                     {t('Delete team')}
                   </Link>
                 )}

@@ -83,7 +83,7 @@ export function PollInviteForm({
             {rows.length > 1 && (
               <button
                 type="button"
-                className="button button-small"
+                className="button button-small button-quiet-danger"
                 aria-label={t('Remove invitee {number}', { number: index + 1 })}
                 onClick={() => {
                   setFocusId(rows[index - 1]?.id ?? rows[index + 1]?.id ?? 0)
@@ -117,7 +117,7 @@ export function PollInviteForm({
           >
             {t('Send invitations')}
           </button>
-          <button type="button" className="button" onClick={onCancel}>
+          <button type="button" className="button button-quiet" onClick={onCancel}>
             {t('Cancel')}
           </button>
         </div>

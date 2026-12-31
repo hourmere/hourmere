@@ -217,7 +217,7 @@ function RoleSettings({
               <button
                 type="button"
                 ref={modeCancel}
-                className="button"
+                className="button button-quiet"
                 disabled={action.busy}
                 onClick={() => {
                   setConfirmMode(false)
@@ -302,7 +302,7 @@ function RoleSettings({
                     </button>
                     <button
                       type="button"
-                      className="button button-small"
+                      className="button button-small button-quiet-danger"
                       aria-label={t('Archive custom role {name}', { name: role.name })}
                       disabled={blocking || confirmMode}
                       onClick={(event) => open({ kind: 'archive', role }, event.currentTarget)}
@@ -454,7 +454,12 @@ function RoleEditor({
           </>
         )}
         <div className="form-actions">
-          <button type="button" className="button" disabled={action.busy} onClick={() => onClose()}>
+          <button
+            type="button"
+            className="button button-quiet"
+            disabled={action.busy}
+            onClick={() => onClose()}
+          >
             {t('Cancel')}
           </button>
           <button

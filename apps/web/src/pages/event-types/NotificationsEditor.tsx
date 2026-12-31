@@ -384,7 +384,11 @@ function NotificationRule({
             </p>
             {errors[noteId] && <FieldError id={`${noteId}-error`}>{errors[noteId]}</FieldError>}
             {rule.hostNote && (
-              <button type="button" className="button button-small" onClick={onRemoveNote}>
+              <button
+                type="button"
+                className="button button-small button-quiet-danger"
+                onClick={onRemoveNote}
+              >
                 {t('Remove saved host note')}
               </button>
             )}
@@ -392,7 +396,7 @@ function NotificationRule({
         ))}
       <button
         type="button"
-        className="button button-small"
+        className="button button-small button-quiet-danger"
         aria-label={t(
           category === 'reminders' ? 'Remove reminder {number}' : 'Remove follow-up {number}',
           { number },

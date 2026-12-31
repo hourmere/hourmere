@@ -370,7 +370,7 @@ export function ConnectedAppsPage() {
                 </p>
                 <button
                   type="button"
-                  className="button"
+                  className="button button-quiet-danger"
                   disabled={busy !== null}
                   onClick={() => revoke(c.id)}
                 >

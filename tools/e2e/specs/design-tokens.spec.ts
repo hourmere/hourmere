@@ -65,7 +65,7 @@ test('sign-in keeps its computed design token values in light and dark', async (
       await expect(card).toHaveCSS('background-color', styles.cardBackground)
       await expect(card).toHaveCSS('border-top-color', styles.cardBorder)
       await expect(card).toHaveCSS('box-shadow', styles.cardShadow)
-      await expect(card).toHaveCSS('border-radius', '10px')
+      await expect(card).toHaveCSS('border-radius', '14px')
       await expect(card).toHaveCSS('padding', '32px 24px')
       await expect(submit).toHaveCSS('background-color', styles.buttonBackground)
       await expect(submit).toHaveCSS('color', 'rgb(255, 255, 255)')

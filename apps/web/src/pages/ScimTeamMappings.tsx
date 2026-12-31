@@ -484,7 +484,7 @@ function MappingPanel({
                 <button type="submit" className="button button-primary">
                   {t('Review request')}
                 </button>
-                <button type="button" className="button" onClick={close}>
+                <button type="button" className="button button-quiet" onClick={close}>
                   {t('Cancel')}
                 </button>
               </div>
@@ -511,7 +511,7 @@ function MappingPanel({
                 <button type="submit" className="button button-primary">
                   {t('Review request')}
                 </button>
-                <button type="button" className="button" onClick={close}>
+                <button type="button" className="button button-quiet" onClick={close}>
                   {t('Cancel')}
                 </button>
               </div>

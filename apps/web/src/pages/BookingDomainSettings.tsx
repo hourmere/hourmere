@@ -355,7 +355,7 @@ function DomainActions({
         {live && (
           <button
             type="button"
-            className="button button-wrap"
+            className="button button-wrap button-quiet-danger"
             disabled={busy}
             onClick={() => setAction({ kind: 'disconnect', domain })}
           >

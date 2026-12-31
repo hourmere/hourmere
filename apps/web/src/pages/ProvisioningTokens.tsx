@@ -283,7 +283,7 @@ function TokenPanel({
                     )}
                     <button
                       type="button"
-                      className="button button-small"
+                      className="button button-small button-quiet-danger"
                       disabled={busy}
                       onClick={() =>
                         setConfirmation({ id: token.id, name: token.name, action: 'revoke' })
@@ -352,7 +352,7 @@ function TokenPanel({
             </button>
             <button
               type="button"
-              className="button"
+              className="button button-quiet"
               disabled={busy}
               onClick={() => setConfirmation(null)}
             >

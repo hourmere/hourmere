@@ -16,8 +16,9 @@
 .webhook-endpoint,
 .webhook-subpanel {
   padding: var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
+  background: var(--bg);
 }
 
 .webhook-subpanel > h4:first-child,
@@ -48,13 +49,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
+  padding: 0;
+  border: 0;
 }
 
 .webhook-events legend {
   max-width: 100%;
+  padding: 0;
   font-weight: 600;
 }
 
@@ -66,7 +67,7 @@
 
 .webhook-secret-value {
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--radius-small);
   background: var(--surface-muted);
   user-select: text;
@@ -90,6 +91,11 @@
 .webhook-delivery-details {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: var(--space-2) var(--space-3);
+}
+
+.webhook-delivery + .webhook-delivery {
+  border-top-color: var(--border);
+  border-radius: 0;
 }
 
 .webhook-delivery:focus-visible {
