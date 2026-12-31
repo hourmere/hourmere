@@ -440,46 +440,53 @@ function MappingPanel({
           )}
           {canApprove && editor === 'link' && connectionId && (
             <form className="stack" onSubmit={(event) => prepareLink(event, connectionId)}>
-              <Field id={`${id}-child`} label={t('Child team ID')}>
-                {(control) => (
-                  <input
-                    {...control}
-                    ref={childInput}
-                    name="childOrganizationId"
-                    maxLength={36}
-                    autoComplete="off"
-                    required
-                  />
-                )}
-              </Field>
-              <Field id={`${id}-generation`} label={t('Child team link generation')}>
-                {(control) => (
-                  <input
-                    {...control}
-                    name="linkGeneration"
-                    type="number"
-                    min={0}
-                    max={2147483647}
-                    step={1}
-                    required
-                  />
-                )}
-              </Field>
-              <Field
-                id={`${id}-external`}
-                label={t('Group external ID')}
-                hint={t('Enter the exact external ID supplied by the identity provider.')}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    name="externalId"
-                    maxLength={512}
-                    autoComplete="off"
-                    required
-                  />
-                )}
-              </Field>
+              <div className="form-grid">
+                <Field id={`${id}-child`} className="form-span-3" label={t('Child team ID')}>
+                  {(control) => (
+                    <input
+                      {...control}
+                      ref={childInput}
+                      name="childOrganizationId"
+                      maxLength={36}
+                      autoComplete="off"
+                      required
+                    />
+                  )}
+                </Field>
+                <Field
+                  id={`${id}-generation`}
+                  className="form-span-3"
+                  label={t('Child team link generation')}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      name="linkGeneration"
+                      type="number"
+                      min={0}
+                      max={2147483647}
+                      step={1}
+                      required
+                    />
+                  )}
+                </Field>
+                <Field
+                  id={`${id}-external`}
+                  className="form-span-3"
+                  label={t('Group external ID')}
+                  hint={t('Enter the exact external ID supplied by the identity provider.')}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      name="externalId"
+                      maxLength={512}
+                      autoComplete="off"
+                      required
+                    />
+                  )}
+                </Field>
+              </div>
               <div className="form-actions">
                 <button type="submit" className="button button-primary">
                   {t('Review request')}

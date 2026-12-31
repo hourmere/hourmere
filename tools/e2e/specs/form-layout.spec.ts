@@ -251,9 +251,17 @@ test('settings pair short fields and keep long names inside their cards', async 
     for (const [path, first, second] of [
       ['/app/team/settings', '#teamName', '#teamSlug'],
       ['/app/settings', '#clock', '#weekStart'],
+      ['/app/teams/new', '#teamName', '#teamSlug'],
     ] as const) {
       await openSettings(page, app, path, locale)
       await expect(page.locator(first)).toBeVisible()
+      if (path === '/app/team/settings') {
+        // The branding and Slack editors are part of this page once opened.
+        await page.locator('[aria-controls="branding-editor"]').click()
+        await page.locator('[aria-controls="slack-settings"]').click()
+        await expect(page.locator('#brand-logo')).toBeVisible()
+        await expect(page.locator('#slack-settings .choice-grid')).toBeVisible()
+      }
       if (first === '#teamName') await page.locator(first).fill(`${LONG_TITLE} ${LONG_TITLE}`)
       for (const { width, wideText } of PASSES) {
         if (wideText) await widenText(page)
@@ -449,11 +457,16 @@ const EDITORS = [
     row: null,
     chips: true,
   },
+  { id: 'sso-provider-create', form: 'form.panel.editor', row: null, chips: false },
+  { id: 'scim-mapping-link-form', form: '.enterprise-settings', row: null, chips: false },
+  // One wide field and its event choices: nothing to pair.
+  { id: 'webhooks-create', form: '.webhook-create', row: null, chips: true, single: true },
   { id: 'team-workflow-edit', form: '.workflow-editor', row: null, chips: false },
 ] as const
 
 for (const locale of LOCALES)
-  for (const { id, form, row, chips } of EDITORS)
+  for (const editor of EDITORS) {
+    const { id, form, row, chips } = editor
     test(`${id} keeps its fields level and inside their cards in ${locale}`, async ({
       page,
       app,
@@ -468,7 +481,7 @@ for (const locale of LOCALES)
         await expectLastFieldClear(page, form, label)
         const rows = await misalignedRows(page, form)
         expect(rows.found, label).toEqual([])
-        if (width >= 820) expect(rows.paired, label).toBeGreaterThan(0)
+        if (width >= 820 && !('single' in editor)) expect(rows.paired, label).toBeGreaterThan(0)
         else expect(rows.paired, label).toBe(0)
         if (row) {
           const [a, b] = await pair(page, row[0], row[1])
@@ -482,3 +495,4 @@ for (const locale of LOCALES)
       await lengthenNeighbour(page, row[1].slice(1))
       expect((await misalignedRows(page, form)).found).toEqual([])
     })
+  }

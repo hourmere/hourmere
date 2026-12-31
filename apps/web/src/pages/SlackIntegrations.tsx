@@ -305,85 +305,95 @@ function SlackForm({
         <p role="alert">{t('Enter a Slack webhook URL and choose at least one event.')}</p>
       )}
       <fieldset className="form-fieldset stack" disabled={disabled}>
-        <label>
-          {destination ? t('Replacement Slack webhook URL') : t('Slack incoming-webhook URL')}
-          <input
-            type="password"
-            autoComplete="new-password"
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            maxLength={2048}
-          />
-        </label>
-        <p className="hint">
-          {t(
-            'Use an HTTPS incoming-webhook URL from hooks.slack.com. Keep it private. Leave replacement blank to keep the saved URL.',
+        <div className="form-grid form-grid-dense">
+          <label className="field">
+            <span>
+              {destination ? t('Replacement Slack webhook URL') : t('Slack incoming-webhook URL')}
+            </span>
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              maxLength={2048}
+            />
+          </label>
+          <p className="hint">
+            {t(
+              'Use an HTTPS incoming-webhook URL from hooks.slack.com. Keep it private. Leave replacement blank to keep the saved URL.',
+            )}
+          </p>
+          <fieldset className="form-fieldset">
+            <legend>{t('Events to post')}</legend>
+            <div className="choice-grid">
+              {EVENTS.map((event) => (
+                <label key={event}>
+                  <input
+                    type="checkbox"
+                    checked={events.includes(event)}
+                    onChange={(e) =>
+                      setEvents((current) =>
+                        e.target.checked
+                          ? [...current, event]
+                          : current.filter((item) => item !== event),
+                      )
+                    }
+                  />
+                  {t(LABELS[event])}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="field form-span-3">
+            <span>{t('Event type filter')}</span>
+            <select
+              value={filter}
+              disabled={types.status !== 'ready'}
+              onChange={(event) => setFilter(event.target.value)}
+            >
+              <option value="">{t('All event types')}</option>
+              {filter &&
+                (types.status !== 'ready' || !types.data.some((event) => event.id === filter)) && (
+                  <option value={filter}>{t('Saved event type — details unavailable')}</option>
+                )}
+              {types.status === 'ready' &&
+                types.data.map((event) => (
+                  <option key={event.id} value={event.id}>
+                    {event.title}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {types.status === 'loading' && <p role="status">{t('Loading event type choices…')}</p>}
+          {types.status === 'error' && (
+            <div role="alert">
+              <p>{t('Could not load event type choices. Your saved filter is unchanged.')}</p>
+              <button type="button" className="button" onClick={reloadTypes}>
+                {t('Try again')}
+              </button>
+            </div>
           )}
-        </p>
-        <fieldset className="form-fieldset">
-          <legend>{t('Events to post')}</legend>
-          {EVENTS.map((event) => (
-            <label key={event} className="checkbox">
+          <div className="form-beside form-span-3">
+            <label className="checkbox">
               <input
                 type="checkbox"
-                checked={events.includes(event)}
-                onChange={(e) =>
-                  setEvents((current) =>
-                    e.target.checked
-                      ? [...current, event]
-                      : current.filter((item) => item !== event),
-                  )
-                }
+                className="switch"
+                checked={active}
+                onChange={(event) => setActive(event.target.checked)}
               />
-              {t(LABELS[event])}
+              {t('Enable Slack notifications')}
             </label>
-          ))}
-        </fieldset>
-        <label>
-          {t('Event type filter')}
-          <select
-            value={filter}
-            disabled={types.status !== 'ready'}
-            onChange={(event) => setFilter(event.target.value)}
-          >
-            <option value="">{t('All event types')}</option>
-            {filter &&
-              (types.status !== 'ready' || !types.data.some((event) => event.id === filter)) && (
-                <option value={filter}>{t('Saved event type — details unavailable')}</option>
-              )}
-            {types.status === 'ready' &&
-              types.data.map((event) => (
-                <option key={event.id} value={event.id}>
-                  {event.title}
-                </option>
-              ))}
-          </select>
-        </label>
-        {types.status === 'loading' && <p role="status">{t('Loading event type choices…')}</p>}
-        {types.status === 'error' && (
-          <div role="alert">
-            <p>{t('Could not load event type choices. Your saved filter is unchanged.')}</p>
-            <button type="button" className="button" onClick={reloadTypes}>
-              {t('Try again')}
-            </button>
           </div>
-        )}
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            className="switch"
-            checked={active}
-            onChange={(event) => setActive(event.target.checked)}
-          />
-          {t('Enable Slack notifications')}
-        </label>
-        <button
-          className="button button-primary"
-          type="submit"
-          disabled={Boolean(destination) && !dirty}
-        >
-          {disabled ? t('Saving…') : t('Save Slack destination')}
-        </button>
+        </div>
+        <div>
+          <button
+            className="button button-primary"
+            type="submit"
+            disabled={Boolean(destination) && !dirty}
+          >
+            {disabled ? t('Saving…') : t('Save Slack destination')}
+          </button>
+        </div>
       </fieldset>
     </form>
   )

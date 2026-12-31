@@ -4238,6 +4238,11 @@ legend + .choice-grid {
   margin-top: var(--space-1);
 }
 
+/* On a tinted block, an unselected chip is white instead. */
+:is(.question-card, .webhook-subpanel) .choice-grid > label:not(:has(input:checked)) {
+  background: var(--surface);
+}
+
 /* For chips that hold a date with a time range, or a name with an address. */
 .choice-grid-wide {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
@@ -4288,6 +4293,23 @@ legend + .choice-grid {
 
 .choice-list > li + li {
   border-top: 1px solid var(--border);
+}
+
+.form-layout legend:has(+ .form-grid, + .hint) {
+  margin-bottom: var(--space-1);
+}
+
+/* An editor that opens under its button. */
+:is(#branding-editor, #slack-settings) {
+  margin-top: var(--space-3);
+}
+
+/* Buttons that belong to the fields above them, with a note between or after. */
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
 
 .share-row {
