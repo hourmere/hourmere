@@ -14,6 +14,7 @@ import { eventType } from '../../test/fixtures.ts'
 import { validDefault } from '../availability/valid-default.ts'
 import { useBookingLink } from '../booking-links.ts'
 import { type TeamEventReadiness, teamReadinessBlocksSharing } from './event-readiness.ts'
+import { schedulingLabels } from './event-settings-summaries.tsx'
 
 const TEAM = { ...ME, organization: { ...ME.organization, personal: false, slug: 'Design-TEAM' } }
 const EVENT = eventType({
@@ -22,10 +23,10 @@ const EVENT = eventType({
   roundRobinActive: true,
 })
 const source = readFileSync('apps/web/src/pages/event-types/EventTypes.tsx', 'utf8')
-const tableSource = source.slice(source.indexOf('function EventTypeTable('))
+const tableSource = source.slice(source.indexOf('function EventTypeList('))
 const pageSource = source.slice(
   source.indexOf('export function EventTypesPage()'),
-  source.indexOf('function EventTypeTable('),
+  source.indexOf('function EventTypeList('),
 )
 
 function copy(code: string, exported: string, dependencies: Record<string, unknown>) {
@@ -68,7 +69,7 @@ function assertTable(
   item?: TeamEventReadiness,
   hidden = false,
 ) {
-  const Table = copy(code, 'EventTypeTable', {
+  const Table = copy(code, 'EventTypeList', {
     ...common,
     useState: react.useState,
     useNavigate: () => () => {},
@@ -76,6 +77,8 @@ function assertTable(
     useTeamManagementAccess: () => ({ status: 'ready', role: 'owner' }),
     useEventReadiness: () => [{ status, data: new Map(item ? [[EVENT.id, item]] : []) }, () => {}],
     ConfigurationChecks: EmptyComponent,
+    ConfigurationStatus: EmptyComponent,
+    schedulingLabels,
     formatMinutes: () => '30 min',
   }) as ComponentType<{ eventTypes: (typeof EVENT)[]; me: typeof TEAM; profile: null }>
   const view = render(
@@ -122,7 +125,7 @@ function assertHours(code: string) {
     PageHeader: EmptyComponent,
     EmptyState: EmptyComponent,
     PersonalSetupGuide: EmptyComponent,
-    EventTypeTable: EmptyComponent,
+    EventTypeList: EmptyComponent,
   })
   const view = render(
     <MemoryRouter>

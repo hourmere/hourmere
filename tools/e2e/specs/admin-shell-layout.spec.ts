@@ -218,10 +218,11 @@ test('the compact header scrolls away without cutting through the navigation row
 }) => {
   await app.authorizeHost()
   for (const width of [640, 820, 959]) {
-    await page.setViewportSize({ width, height: 600 })
+    // Shorter than the page, so that it can scroll.
+    await page.setViewportSize({ width, height: 480 })
     await open(page, app, '/app/event-types', 'zh-CN')
     await expect(adminMenuButton(page)).toBeVisible()
-    await expect(page.locator('.table-event-types')).toBeVisible()
+    await expect(page.locator('.row-list')).toBeVisible()
     await page.evaluate(() => window.scrollTo(0, 24))
     expect(await page.evaluate(() => window.scrollY)).toBe(24)
     const header = await page.locator('.topbar').boundingBox()

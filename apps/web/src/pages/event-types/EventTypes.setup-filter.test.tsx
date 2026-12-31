@@ -50,13 +50,17 @@ describe.each(['en', 'zh-CN'] as const)('setup and team host filtering in %s', (
         }),
     })
     renderApp(`/app/event-types?hostUserId=${PEER_ID}`)
-    await screen.findByRole('rowheader', { name: 'Peer meeting' })
-    expect(screen.getAllByRole('rowheader')).toHaveLength(1)
+    await screen.findByRole('link', { name: 'Peer meeting' })
+    expect(
+      within(screen.getByRole('list', { name: /^(Event types|活动类型)$/ })).getAllByRole(
+        'listitem',
+      ),
+    ).toHaveLength(1)
     expect(screen.getByText(copy.banner)).toBeDefined()
     expect(screen.getByRole('link', { name: copy.hours })).toBeDefined()
   })
 
-  it('keeps team weekly hours guidance beside an empty host filter and restores the table', async () => {
+  it('keeps team weekly hours guidance beside an empty host filter and restores the list', async () => {
     chooseLanguage(language)
     const copy = COPY[language]
     const team = { ...ME, organization: { ...ME.organization, personal: false } }
@@ -75,9 +79,9 @@ describe.each(['en', 'zh-CN'] as const)('setup and team host filtering in %s', (
     )
     expect(screen.queryByRole('region', { name: copy.guide })).toBeNull()
     expect(screen.queryByRole('link', { name: copy.create })).toBeNull()
-    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByRole('list', { name: /^(Event types|活动类型)$/ })).toBeNull()
     await userEvent.click(screen.getByRole('link', { name: copy.all }))
-    await screen.findByRole('rowheader', { name: 'Intro call' })
+    await screen.findByRole('link', { name: 'Intro call' })
     expect(screen.queryByText(copy.banner)).toBeNull()
     expect(screen.getByRole('link', { name: copy.hours })).toBeDefined()
   })

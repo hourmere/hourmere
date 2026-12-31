@@ -68,7 +68,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     const { data } = (await response.json()) as { data: components['schemas']['EventType'][] }
     const source = data[0]
     if (!source) throw new Error('Missing personal event type')
-    // Enough real rows to overflow even the desktop table.
+    // Enough real rows to overflow even the desktop window.
     for (let i = data.length; i < 10; i++) {
       const copy = await page.request.post(`${url}/${source.id}/duplicate`, {
         headers: { Origin: app.url, 'X-Expected-Organization-Id': source.organizationId },
@@ -77,11 +77,11 @@ for (const locale of ['en', 'zh-CN'] as const) {
       expect(copy.status()).toBe(201)
     }
     await page.goto(`${app.url}/app/event-types`)
-    const table = page.locator('.table-event-types')
-    await expect(table.locator('.event-checks > .badge:not([role=status])')).toHaveCount(10)
+    const list = page.locator('.row-list')
+    await expect(list.locator('.badge-success')).toHaveCount(10)
     await expect(page.locator('html')).toHaveAttribute('lang', locale)
     await page.evaluate(() => document.fonts.ready)
-    const trigger = table.locator('.event-more-trigger').last()
+    const trigger = list.locator('.event-more-trigger').last()
     const menu = page.getByRole('menu')
     const items = menu.getByRole('menuitem')
     const sizes = isMobile
@@ -104,7 +104,6 @@ for (const locale of ['en', 'zh-CN'] as const) {
       expect(end.remaining, size).toBeLessThanOrEqual(1)
       expect(end.clearance, size).toBeGreaterThanOrEqual(0)
       expect(end.clearance, size).toBeLessThan(3 * 44)
-      await expect(table.locator('thead')).toHaveCSS('position', isMobile ? 'absolute' : 'static')
       if (isMobile) await trigger.tap()
       else await trigger.click()
       await expect(items).toHaveCount(3)

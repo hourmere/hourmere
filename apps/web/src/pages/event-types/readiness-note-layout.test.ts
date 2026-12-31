@@ -13,7 +13,7 @@ function expectCardCaption(source: string) {
   const caption = [...(cardRule?.cssRules ?? [])].find(
     (rule) =>
       'selectorText' in rule &&
-      rule.selectorText === ':is(.table-bookings, .table-api-keys, .table-event-types) caption',
+      rule.selectorText === ':is(.table-bookings, .table-api-keys) caption',
   ) as CSSStyleRule | undefined
   expect(caption, 'all card tables share the full-width caption rule').toBeDefined()
   // Native table-caption sizing creates an anonymous narrow table in card mode.
@@ -37,8 +37,8 @@ describe('readiness note card layout', () => {
     { name: 'a narrow caption width', before: 'width: 100%;', after: 'width: 1%;' },
     {
       name: 'omitted shared card tables',
-      before: ':is(.table-bookings, .table-api-keys, .table-event-types) caption',
-      after: '.table-event-types caption',
+      before: ':is(.table-bookings, .table-api-keys) caption',
+      after: '.table-bookings caption',
     },
   ])('detects $name in a stylesheet source copy', ({ before, after }) => {
     const start = styles.indexOf('@container data-table not (min-width: 880px)')

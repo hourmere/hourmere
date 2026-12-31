@@ -7,7 +7,7 @@ import type { useI18n } from '../../i18n/runtime.tsx'
 import { locationLabel } from '../../public/BookingDetails.tsx'
 import { type EventTypeDraft, orderedLocations } from './event-type-form.ts'
 
-const schedulingLabels = {
+export const schedulingLabels = {
   individual: 'Individual',
   collective: 'Collective',
   round_robin: 'Round robin',

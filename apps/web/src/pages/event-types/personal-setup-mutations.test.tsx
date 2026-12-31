@@ -25,7 +25,7 @@ const loadSource = listSource.slice(
 )
 const pageSource = listSource.slice(
   listSource.indexOf('export function EventTypesPage()'),
-  listSource.indexOf('function EventTypeTable('),
+  listSource.indexOf('function EventTypeList('),
 )
 const OTHER = { ...ME, user: { ...ME.user, id: '00000000-0000-7000-8000-000000000099' } }
 const COMPLETE = 'Your booking page is ready'
@@ -205,7 +205,7 @@ function assertGuideReload(code: string) {
     EmptyState: Empty,
     PageSkeleton: Empty,
     PersonalSetupGuide,
-    EventTypeTable: ReadinessVersion,
+    EventTypeList: ReadinessVersion,
   })
   const view = render(
     <MemoryRouter>

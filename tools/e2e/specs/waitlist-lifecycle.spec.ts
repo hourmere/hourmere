@@ -16,9 +16,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     async function hostEditor(page: Page, app: FixtureApp) {
       await page.goto(`${app.url}/app/event-types`)
       await selectAdminLanguage(page, locale)
-      await page
-        .getByRole('link', { name: zh ? '编辑 Fixture call' : 'Edit Fixture call', exact: true })
-        .click()
+      await page.getByRole('link', { name: 'Fixture call', exact: true }).click()
       await revealEventSetting(page.locator('#waitlist'))
     }
 

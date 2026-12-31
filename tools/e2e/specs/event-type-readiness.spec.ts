@@ -32,25 +32,32 @@ for (const personal of [true, false]) {
       await page.setViewportSize({ width, height: 1000 })
       await page.goto(`${app.url}/app/event-types`)
       await selectAdminLanguage(page, language)
-      await expect(page.locator('.event-checks')).not.toHaveCount(0)
+      await expect(page.locator('.row-list > .row')).not.toHaveCount(0)
       await expect(
-        page.locator('.event-checks').filter({ hasText: /Checking configuration|正在检查配置/ }),
+        page.locator('.row-list').filter({ hasText: /Checking configuration|正在检查配置/ }),
       ).toHaveCount(0)
       await page.evaluate(() => document.fonts.ready)
-      const row = page.locator('.table-event-types tbody tr').filter({
-        has: page.getByRole('rowheader', { name: event.title, exact: true }),
+      const row = page.locator('.row-list > .row').filter({
+        has: page.getByRole('link', { name: event.title, exact: true }),
       })
-      await expect(row.locator('.event-enablement .badge')).toHaveCount(personal ? 2 : 3)
+      // Inactive and unlisted; an activated pool says so in the details line.
+      await expect(row.locator('.row-title .badge')).toHaveText(
+        language === 'en' ? ['Inactive', 'Unlisted'] : ['未启用', '仅限链接'],
+      )
+      if (!personal)
+        await expect(row.locator('.row-meta')).toContainText(
+          language === 'en' ? 'Round robin activated' : '轮询已激活',
+        )
       const contained = await page
-        .locator('.table-event-types tbody tr, .event-enablement .badge, .event-checks .badge')
+        .locator('.row-list > .row, .row .badge')
         .evaluateAll((elements) =>
           elements.every((element) => {
             const box = element.getBoundingClientRect()
-            const cell = element.closest('td')?.getBoundingClientRect()
+            const body = element.closest('.row-body')?.getBoundingClientRect()
             return (
               box.left >= -1 &&
               box.right <= document.documentElement.clientWidth + 1 &&
-              (!cell || (box.left >= cell.left - 1 && box.right <= cell.right + 1))
+              (!body || (box.left >= body.left - 1 && box.right <= body.right + 1))
             )
           }),
         )
@@ -61,27 +68,12 @@ for (const personal of [true, false]) {
         ),
       ).toBe(true)
       if (width === 1280) {
-        // A non-overflowing column can still squeeze Chinese or English badges into letters.
+        // A contained badge can still be squeezed until its words wrap.
         expect(
-          await row
-            .locator('.event-enablement .badge')
-            .evaluateAll((badges) =>
-              badges.every(
-                (badge) =>
-                  badge.getBoundingClientRect().height <=
-                  Number.parseFloat(getComputedStyle(badge).lineHeight) + 3,
-              ),
-            ),
-        ).toBe(true)
-        expect(
-          await page.locator('.event-checks > .badge').evaluateAll((badges) =>
+          await page.locator('.row .badge').evaluateAll((badges) =>
             badges.every((badge) => {
-              const text = badge.firstChild
-              const firstWord = text?.textContent?.match(/^\S+/u)?.[0]
-              if (!text || text.nodeType !== Node.TEXT_NODE || !firstWord) return false
               const range = document.createRange()
-              range.setStart(text, 0)
-              range.setEnd(text, firstWord.length)
+              range.selectNodeContents(badge)
               return (
                 new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size === 1
               )

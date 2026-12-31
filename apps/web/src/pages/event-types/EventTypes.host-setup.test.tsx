@@ -412,13 +412,17 @@ describe('team host setup navigation', () => {
         }),
     })
     renderApp(`/app/event-types?hostUserId=${PEER_ID}`)
-    await screen.findByRole('rowheader', { name: 'Peer candidate' })
-    expect(screen.getAllByRole('rowheader')).toHaveLength(3)
-    expect(screen.queryByRole('rowheader', { name: 'Intro call' })).toBeNull()
-    expect(screen.queryByRole('rowheader', { name: 'Personal' })).toBeNull()
+    await screen.findByRole('link', { name: 'Peer candidate' })
+    expect(
+      within(screen.getByRole('list', { name: 'Event types' })).getAllByRole('listitem'),
+    ).toHaveLength(3)
+    expect(screen.queryByRole('link', { name: 'Intro call' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Personal' })).toBeNull()
     await user.click(screen.getByRole('link', { name: 'Show all event types' }))
-    await screen.findByRole('rowheader', { name: 'Intro call' })
-    expect(screen.getAllByRole('rowheader')).toHaveLength(5)
+    await screen.findByRole('link', { name: 'Intro call' })
+    expect(
+      within(screen.getByRole('list', { name: 'Event types' })).getAllByRole('listitem'),
+    ).toHaveLength(5)
   })
 
   it('ignores the team host filter in a personal space', async () => {
@@ -430,7 +434,7 @@ describe('team host setup navigation', () => {
       'GET /api/v1/readiness/self': () => json(403, { error: 'readiness_access_denied' }),
     })
     renderApp(`/app/event-types?hostUserId=${PEER_ID}`)
-    await screen.findByRole('rowheader', { name: 'Intro call' })
+    await screen.findByRole('link', { name: 'Intro call' })
     expect(screen.queryByRole('link', { name: 'Show all event types' })).toBeNull()
   })
 

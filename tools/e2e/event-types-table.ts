@@ -40,25 +40,21 @@ export async function useLongBookingSlug(page: Page, app: FixtureApp): Promise<v
   await page.locator('.booking-link a').filter({ hasText: LONG_BOOKING_SLUG }).waitFor()
 }
 
-export interface EventTypesTableGeometry {
-  /** Column headers are laid out (true) rather than clipped away for card mode. */
-  tableMode: boolean
-  tableWidth: number
-  titleColumnWidth: number
-  linkColumnWidth: number
+export interface EventRowGeometry {
+  height: number
   titleLines: number
+  /** The switch, copy, edit and menu buttons that are drawn, in order. */
+  controls: number
+  /** Every control's middle is at the same height, and the row's own middle. */
+  controlsAligned: boolean
+  /** Controls are apart from the text and from each other. */
+  overlap: boolean
   linkLines: number
-  /** Either path segment clips, without scrolling the page sideways. */
-  linkOverflow: boolean
-  /** The copy button shares the link's line (table mode) rather than wrapping under it. */
-  copyBeside: boolean
-  linkEllipsis: string
-  handleOverflow: boolean
   slugOverflow: boolean
-  /** Link width neither segment uses: a clipped handle must fill what the slug leaves. */
-  unusedPathWidth: number
   slugStartVisible: boolean
   fullUrlTitle: boolean
+  /** The passing check's words are drawn, rather than only exposed to assistive technology. */
+  stateDrawn: boolean
   documentOverflow: boolean
 }
 
@@ -72,43 +68,6 @@ export interface BookingLinkPreviewGeometry {
   ellipsis: string
   fullUrlTitle: boolean
   documentFits: boolean
-}
-
-/** Measure the active fixture's card after its asynchronous checks have passed. */
-export function measureEventTypeCard(row: Locator) {
-  return row.evaluate((node) => {
-    const table = node.closest('table')
-    const caption = table?.caption
-    const active = node.querySelector('.event-enablement .badge-success')
-    const checks = node.querySelector('.event-checks .badge-success')
-    const edit = node.querySelector('.event-row-actions a')?.getBoundingClientRect()
-    const more = node.querySelector('.event-more-trigger')?.getBoundingClientRect()
-    if (!table?.tHead || !caption || !active || !checks || !edit || !more)
-      throw new Error('Event-type card content missing')
-
-    const badge = (element: Element) => {
-      const style = getComputedStyle(element)
-      const oneLine =
-        Number.parseFloat(style.lineHeight) +
-        Number.parseFloat(style.paddingTop) +
-        Number.parseFloat(style.paddingBottom) +
-        Number.parseFloat(style.borderTopWidth) +
-        Number.parseFloat(style.borderBottomWidth)
-      return { height: element.getBoundingClientRect().height, oneLine }
-    }
-    return {
-      cardMode: getComputedStyle(table.tHead).position === 'absolute',
-      active: badge(active),
-      checks: badge(checks),
-      hintInset:
-        caption.getBoundingClientRect().top +
-        Number.parseFloat(getComputedStyle(caption).paddingTop) -
-        table.getBoundingClientRect().top -
-        Number.parseFloat(getComputedStyle(table).borderTopWidth),
-      actionsAligned:
-        Math.abs(edit.left - more.left) < 1 || (edit.top < more.bottom && more.top < edit.bottom),
-    }
-  })
 }
 
 /** Measures the editor's booking-link preview: its handle and slug segments and their clipping. */
@@ -155,76 +114,55 @@ export function measureBookingLinkPreview(preview: Locator): Promise<BookingLink
   })
 }
 
-/** Measures the row whose booking link ends in `/slug`, in table or card mode. */
-export function measureEventTypesTable(page: Page, slug: string): Promise<EventTypesTableGeometry> {
-  return page.evaluate((slug) => {
-    const table = document.querySelector<HTMLTableElement>('.table-event-types')
-    const row = [...(table?.querySelectorAll<HTMLTableRowElement>('tbody tr') ?? [])].find(
-      (tr) => tr.querySelector('.booking-link a .booking-link-slug')?.textContent === `/${slug}`,
-    )
-    const thead = table?.querySelector('thead')
-    const title = row?.querySelector<HTMLElement>('th[scope="row"]')
-    const titleLink = title?.querySelector('a')
-    const linkCell = row?.querySelector<HTMLElement>('.link-cell')
-    const link = row?.querySelector<HTMLAnchorElement>('.booking-link a')
-    const copy = row?.querySelector<HTMLButtonElement>('.booking-link .copy button')
-    const handle = link?.querySelector<HTMLElement>('.booking-link-handle')
-    const slugPart = link?.querySelector<HTMLElement>('.booking-link-slug')
-    if (
-      !table ||
-      !row ||
-      !thead ||
-      !title ||
-      !titleLink ||
-      !linkCell ||
-      !link ||
-      !copy ||
-      !handle ||
-      !slugPart?.firstChild
-    )
-      throw new Error('Event-types table row missing')
-    // A visible first character alone is too weak: reserve enough width to identify the slug.
-    const slugStart = document.createRange()
-    slugStart.setStart(slugPart.firstChild, 0)
-    slugStart.setEnd(slugPart.firstChild, Math.min(7, slugPart.firstChild.textContent?.length ?? 0))
-    const startRect = slugStart.getBoundingClientRect()
-    const slugRect = slugPart.getBoundingClientRect()
-    const linkRect = link.getBoundingClientRect()
-    const linkStyle = getComputedStyle(link)
-    const linkContentWidth =
-      linkRect.width -
-      ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce(
-        (sum, property) => sum + Number.parseFloat(linkStyle[property as 'paddingLeft']),
-        0,
-      )
-    const lines = (node: Node | null) => {
-      if (!node) return 0
+/** Finds the event-types row whose booking link ends in `/slug`. */
+export function eventRow(page: Page, slug: string): Locator {
+  return page.locator('.row-list > .row').filter({
+    has: page.locator('.booking-link-slug').getByText(`/${slug}`, { exact: true }),
+  })
+}
+
+export function measureEventRow(row: Locator): Promise<EventRowGeometry> {
+  return row.evaluate((node) => {
+    const find = <E extends HTMLElement>(selector: string) => {
+      const element = node.querySelector<E>(selector)
+      if (!element) throw new Error(`Event row is missing ${selector}`)
+      return element
+    }
+    const lines = (element: Node) => {
       const range = document.createRange()
-      range.selectNodeContents(node)
+      range.selectNodeContents(element)
       return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
     }
-    // Firefox and WebKit can round scrollWidth up and clientWidth down on a fractional box,
-    // so a whole segment may read 1px over; a clipped one is over by at least a cell.
-    const clips = (segment: HTMLElement) => segment.scrollWidth > segment.clientWidth + 1
+    const box = node.getBoundingClientRect()
+    const body = find('.row-body').getBoundingClientRect()
+    const controls = [...node.querySelectorAll<HTMLElement>('.row-actions :is(button, a)')]
+      .filter((control) => control.getClientRects().length > 0)
+      .map((control) => control.getBoundingClientRect())
+    const middle = (rect: DOMRect) => rect.top + rect.height / 2
+    const link = find<HTMLAnchorElement>('.booking-link-path')
+    const slug = find('.booking-link-slug')
+    if (!slug.firstChild) throw new Error('Event row slug is empty')
+    // A visible first character alone is too weak: reserve enough width to identify the slug.
+    const start = document.createRange()
+    start.setStart(slug.firstChild, 0)
+    start.setEnd(slug.firstChild, Math.min(5, slug.firstChild.textContent?.length ?? 0))
+    const startRect = start.getBoundingClientRect()
+    const slugRect = slug.getBoundingClientRect()
+    const state = node.querySelector('.row-meta > .badge-success')
     return {
-      tableMode: getComputedStyle(thead).position !== 'absolute',
-      tableWidth: table.getBoundingClientRect().width,
-      titleColumnWidth: title.getBoundingClientRect().width,
-      linkColumnWidth: linkCell.getBoundingClientRect().width,
-      titleLines: lines(titleLink.firstChild),
-      linkLines: Math.max(lines(handle), lines(slugPart)),
-      linkOverflow: clips(handle) || clips(slugPart),
-      copyBeside: copy.getBoundingClientRect().top < link.getBoundingClientRect().bottom,
-      linkEllipsis: getComputedStyle(slugPart).textOverflow,
-      handleOverflow: clips(handle),
-      slugOverflow: clips(slugPart),
-      unusedPathWidth: linkContentWidth - handle.getBoundingClientRect().width - slugRect.width,
-      slugStartVisible:
-        startRect.width > 0 &&
-        startRect.left >= Math.max(slugRect.left, linkRect.left) - 1 &&
-        startRect.right <= Math.min(slugRect.right, linkRect.right) + 1,
+      height: box.height,
+      titleLines: lines(find('.row-name')),
+      controls: controls.length,
+      controlsAligned: controls.every((rect) => Math.abs(middle(rect) - middle(box)) <= 1.5),
+      overlap: controls.some(
+        (rect, index) => rect.left < (controls[index - 1]?.right ?? body.right) - 0.5,
+      ),
+      linkLines: lines(slug),
+      slugOverflow: slug.scrollWidth > slug.clientWidth + 1,
+      slugStartVisible: startRect.width > 0 && startRect.right <= slugRect.right + 1,
       fullUrlTitle: link.title === link.href,
+      stateDrawn: Boolean(state && getComputedStyle(state).clipPath === 'none'),
       documentOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     }
-  }, slug)
+  })
 }

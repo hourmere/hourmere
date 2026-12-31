@@ -1,14 +1,13 @@
 import { openAuditPage } from '../audit-pages.ts'
 import { revealEventSetting } from '../event-settings.ts'
 import {
+  eventRow,
   LONG_BOOKING_HANDLE,
   LONG_BOOKING_SLUG,
   measureBookingLinkPreview,
-  measureEventTypeCard,
-  measureEventTypesTable,
+  measureEventRow,
   SHORT_BOOKING_SLUG,
   setLongBookingPath,
-  useLongBookingSlug,
 } from '../event-types-table.ts'
 import { expect, test } from '../fixtures.ts'
 
@@ -80,47 +79,113 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await expect(bar).toHaveCSS('position', 'static')
   })
 
-  test(`event-type cards fit badges, inset the hint and align actions ${locale}`, async ({
+  test(`event-type rows stay compact with their controls on one line ${locale}`, async ({
     page,
     app,
   }) => {
     await openAuditPage(page, app, 'event-types', { locale })
-    const row = page.locator('.table-event-types tbody tr').filter({
-      has: page.locator(`.booking-link a[href$="/${SHORT_BOOKING_SLUG}"]`),
+    const row = eventRow(page, SHORT_BOOKING_SLUG)
+    // Present at every width, even where the words are only exposed to assistive technology.
+    await expect(row.locator('.badge-success')).toHaveText(
+      locale === 'zh-CN' ? '配置检查通过' : 'Configuration checks passed',
+    )
+    for (const [width, controls, stateDrawn] of [
+      [320, 3, false],
+      [390, 3, false],
+      [820, 4, true],
+      [1180, 4, true],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 })
+      const geometry = await measureEventRow(row)
+      const { height, ...rest } = geometry
+      expect(height, `${width}px height`).toBeLessThanOrEqual(90)
+      expect(height, `${width}px height`).toBeGreaterThanOrEqual(64)
+      expect(rest, `${width}px`).toEqual({
+        titleLines: 1,
+        controls,
+        controlsAligned: true,
+        overlap: false,
+        linkLines: 1,
+        slugOverflow: false,
+        slugStartVisible: true,
+        fullUrlTitle: true,
+        stateDrawn,
+        documentOverflow: false,
+      })
+    }
+    // At 200% text a phone row moves its controls below instead of squeezing the link away.
+    await page.setViewportSize({ width: 390, height: 900 })
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%'
     })
-    await expect(row.locator('.event-checks .badge-success')).toBeVisible()
-    for (const viewport of [
-      { width: 390, height: 844 },
-      { width: 820, height: 1180 },
-    ]) {
-      await page.setViewportSize(viewport)
-      const card = await measureEventTypeCard(row)
-      const size = `${viewport.width}px`
-      expect(card.cardMode, `${size} card mode`).toBe(true)
-      for (const name of ['active', 'checks'] as const) {
-        const { height, oneLine } = card[name]
-        // Allow subpixel rounding between the line box and computed line-height.
-        expect.soft(height, `${size} ${name} badge`).toBeLessThanOrEqual(oneLine + 1)
-      }
-      expect.soft(card.hintInset, `${size} hint inset`).toBeGreaterThan(0)
-      expect.soft(card.actionsAligned, `${size} edit and more actions`).toBe(true)
+    const enlarged = await measureEventRow(row)
+    expect(enlarged.slugStartVisible, 'enlarged slug').toBe(true)
+    expect(enlarged.controls, 'enlarged controls').toBe(3)
+    expect(enlarged.documentOverflow, 'enlarged document').toBe(false)
+  })
+
+  test(`a very long title and link grow their row without overlap ${locale}`, async ({
+    page,
+    app,
+  }) => {
+    await setLongBookingPath(page, app)
+    const state = await app.auditState()
+    const response = await page.request.patch(
+      `${app.url}/api/v1/event-types/${state.eventTypeId}`,
+      {
+        headers: { origin: app.url, 'X-Expected-Organization-Id': state.organizationId },
+        data: { title: `${'Planning session '.repeat(8)}${'x'.repeat(50)}` },
+      },
+    )
+    expect(response.status()).toBe(200)
+    await page.goto(`${app.url}/app/event-types`)
+    const row = eventRow(page, LONG_BOOKING_SLUG)
+    await expect(row).toBeVisible()
+    for (const width of [320, 390, 820, 1180]) {
+      await page.setViewportSize({ width, height: 900 })
+      const geometry = await measureEventRow(row)
+      expect(geometry.titleLines, `${width}px title`).toBeGreaterThan(1)
+      expect(geometry.controlsAligned, `${width}px controls`).toBe(true)
+      expect(geometry.overlap, `${width}px overlap`).toBe(false)
+      expect(geometry.linkLines, `${width}px link`).toBe(1)
+      expect(geometry.slugOverflow, `${width}px slug clips`).toBe(true)
+      expect(geometry.slugStartVisible, `${width}px slug start`).toBe(true)
+      expect(geometry.documentOverflow, `${width}px document`).toBe(false)
+      const inside = await row.evaluate((node) => {
+        const outer = node.getBoundingClientRect()
+        return [...node.querySelectorAll('.row-name, .row-meta, .row-actions')].every((part) => {
+          const box = part.getBoundingClientRect()
+          return box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1
+        })
+      })
+      expect(inside, `${width}px contained`).toBe(true)
     }
   })
 
-  test(`desktop event-types table keeps its title column beside a long slug ${locale}`, async ({
+  test(`copying a row's link reports it without moving the row ${locale}`, async ({
     page,
     app,
   }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openAuditPage(page, app, 'event-types', { locale })
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: async () => {} },
+      })
+    })
+    const row = eventRow(page, SHORT_BOOKING_SLUG)
+    const before = await row.boundingBox()
+    await row.getByRole('button', { name: locale === 'zh-CN' ? /^复制链接/ : /^Copy link/ }).click()
+    const status = row.locator('.copy-status')
+    await expect(status).toHaveText(locale === 'zh-CN' ? '已复制' : 'Copied')
+    await expect(status).toBeInViewport({ ratio: 1 })
+    expect(await row.boundingBox()).toEqual(before)
+  })
+
+  test(`row menu works from the keyboard ${locale}`, async ({ page, app }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await openAuditPage(page, app, 'event-types', { locale })
-    // A short path that fits its column is shown whole: nothing caps the handle. Measured
-    // at 1440, where it fits with room to spare in every engine's fallback monospace font.
-    await page.setViewportSize({ width: 1440, height: 900 })
-    const whole = await measureEventTypesTable(page, SHORT_BOOKING_SLUG)
-    expect(whole.tableMode, 'short path table mode').toBe(true)
-    expect(whole.handleOverflow, 'short path handle unclipped').toBe(false)
-    expect(whole.slugOverflow, 'short path slug unclipped').toBe(false)
-    expect(whole.linkLines, 'short path link lines').toBe(1)
     const more = page
       .getByRole('button', {
         name: locale === 'zh-CN' ? /的更多操作$/ : /^More actions for /,
@@ -152,28 +217,6 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(more).toBeFocused()
-    await useLongBookingSlug(page, app)
-    for (const width of [1280, 1440]) {
-      await page.setViewportSize({ width, height: 900 })
-      const geometry = await measureEventTypesTable(page, LONG_BOOKING_SLUG)
-      expect(geometry.tableMode, `${width}px table mode`).toBe(true)
-      // The link column follows its percentage width instead of the whole nowrap path.
-      expect(
-        geometry.titleColumnWidth / geometry.tableWidth,
-        `${width}px title share`,
-      ).toBeGreaterThanOrEqual(0.35)
-      expect(geometry.titleLines, `${width}px title lines`).toBeLessThanOrEqual(3)
-      expect(geometry.linkLines, `${width}px link lines`).toBe(1)
-      expect(geometry.linkOverflow, `${width}px link clips`).toBe(true)
-      expect(geometry.linkEllipsis, `${width}px ellipsis`).toBe('ellipsis')
-      expect(geometry.handleOverflow, `${width}px long handle clips`).toBe(true)
-      // The clipped handle takes all the width the slug leaves, within subpixel rounding.
-      expect(geometry.unusedPathWidth, `${width}px handle fills the link`).toBeLessThan(1)
-      expect(geometry.slugStartVisible, `${width}px slug start visible`).toBe(true)
-      expect(geometry.fullUrlTitle, `${width}px full URL title`).toBe(true)
-      expect(geometry.copyBeside, `${width}px copy button beside`).toBe(true)
-      expect(geometry.documentOverflow, `${width}px document`).toBe(false)
-    }
   })
 
   test(`editor booking-link preview keeps the slug beside a long handle on narrow screens ${locale}`, async ({
@@ -249,12 +292,11 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     const link = page.locator('.booking-link a').filter({ hasText: slug })
     await expect(link).toBeVisible()
     await expect(link.locator('wbr')).toHaveCount(0)
-    const geometry = await measureEventTypesTable(page, slug)
-    expect(geometry.linkOverflow).toBe(true)
-    expect(geometry.linkEllipsis).toBe('ellipsis')
+    const geometry = await measureEventRow(eventRow(page, slug))
+    expect(geometry.slugOverflow).toBe(true)
+    await expect(link.locator('.booking-link-slug')).toHaveCSS('text-overflow', 'ellipsis')
     expect(geometry.linkLines).toBe(1)
     expect(geometry.slugStartVisible).toBe(true)
-    expect(geometry.unusedPathWidth).toBeLessThan(1)
     expect(geometry.fullUrlTitle).toBe(true)
     for (const width of [320, 360]) {
       await page.setViewportSize({ width, height: 568 })

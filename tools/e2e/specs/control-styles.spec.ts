@@ -23,7 +23,7 @@ async function expectNoSidewaysScroll(page: Page, label: string) {
 for (const locale of LOCALES)
   test(`the event list draws a switch and plain names in ${locale}`, async ({ page, app }) => {
     await openAuditPage(page, app, 'event-types', { locale })
-    const row = page.locator('.table-event-types tbody tr').first()
+    const row = page.locator('.row-list > .row').first()
     const toggle = row.getByRole('switch')
     await expect(toggle).toHaveAttribute('aria-checked', 'true')
     for (const width of WIDTHS) {
@@ -37,7 +37,7 @@ for (const locale of LOCALES)
       expect(sizes, label).toEqual({ width: 44, height: 44, track: ['40px', '24px'] })
       await expectNoSidewaysScroll(page, label)
     }
-    const name = row.locator('th a')
+    const name = row.locator('.row-name')
     await expect(name).toHaveCSS('text-decoration-line', 'none')
     await name.focus()
     await page.keyboard.press('Shift+Tab')
@@ -117,7 +117,10 @@ test.describe('with a touch screen', () => {
     app,
   }) => {
     await openAuditPage(page, app, 'event-types')
-    const edit = page.locator('.event-row-actions a').first()
+    // Narrow rows drop Edit, whose record name already opens the editor.
+    await page.setViewportSize({ width: 820, height: 1180 })
+    const edit = page.locator('.row-actions a').first()
+    await expect(edit).toBeVisible()
     await edit.evaluate((node) => node.scrollIntoView({ block: 'center' }))
     const target = await edit.evaluate((node) => {
       const box = node.getBoundingClientRect()

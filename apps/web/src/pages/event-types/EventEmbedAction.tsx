@@ -127,7 +127,7 @@ export function EventEmbedAction({
       <button
         ref={trigger}
         type="button"
-        className={`button button-small${inMenu ? ' event-more-trigger' : ''}`}
+        className={inMenu ? 'button row-icon event-more-trigger' : 'button button-small'}
         disabled={disabled || busy}
         aria-label={inMenu ? t('More actions for {0}', { '0': event.title }) : undefined}
         aria-haspopup={inMenu ? 'menu' : 'dialog'}

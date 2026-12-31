@@ -49,7 +49,7 @@ it.each(['owner', 'admin', 'member'])(
   async (role) => {
     server(role)
     renderApp('/app/event-types')
-    await screen.findByRole('rowheader', { name: 'Intro call' })
+    await screen.findByRole('link', { name: 'Intro call' })
     if (role === 'member')
       await screen.findByText('Readiness checks are unavailable for this account.')
     else {
@@ -60,8 +60,8 @@ it.each(['owner', 'admin', 'member'])(
     // Digests of the rendered main element. The manager one includes the switch control.
     expect(createHash('sha256').update(html).digest('hex')).toBe(
       role === 'member'
-        ? '7b25b07e2d92126e9baee3f1ccf52fb9bb344440ae4d3f9658868e1e63068216'
-        : '6cee56b049916b210d3a85e399f2c74ba779b0c2ad8a0ebe16738256829dbf30',
+        ? '47ae9dcc35578e1fb6c1457bd93e7987600b50df38861f38ff87bfb86dedcf60'
+        : '140ce3a2a6c16354b147fbbb0b2f90c800834de4a5bf3a8aca918b5c699255a4',
     )
   },
 )
@@ -137,13 +137,13 @@ it('keeps an unrenewed Admin’s event catalogue readable and the direct editor 
   const api = server('admin', ['event_types.read'])
   const user = userEvent.setup()
   renderApp('/app/event-types')
-  const row = await screen.findByRole('rowheader', { name: 'Intro call' })
+  const row = await screen.findByRole('link', { name: 'Intro call' })
   expect(screen.queryByRole('switch', { name: 'Enable Intro call' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'New event type' })).toBeNull()
   expect(
-    within(row.closest('tr') as HTMLElement).queryByRole('link', { name: 'Edit Intro call' }),
+    within(row.closest('li') as HTMLElement).queryByRole('link', { name: 'Edit Intro call' }),
   ).toBeNull()
-  await user.click(within(row).getByRole('link'))
+  await user.click(row)
   const title = await screen.findByRole('textbox', { name: 'Title' })
   expect(title.closest('fieldset[disabled]')).not.toBeNull()
   expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()

@@ -87,29 +87,91 @@ function configuration(item: EventReadiness | undefined) {
   }
 }
 
+type Checks = {
+  item: EventReadiness | undefined
+  status: 'loading' | 'error' | 'ready'
+  retry: () => void
+}
+
+/**
+ * A list row's one-word state: a problem beside the name, a passing or running check at the end
+ * of the details line. `ConfigurationChecks` lists everything else below them.
+ */
+export function ConfigurationStatus({
+  item,
+  status,
+  retry,
+  nameId,
+  line,
+}: Checks & { nameId: string; line: 'title' | 'meta' }) {
+  const { t } = useI18n()
+  const retryId = `${nameId}-retry`
+  if (status === 'loading')
+    return (
+      line === 'meta' && (
+        <span>
+          <span role="status" className="row-extra">
+            {t('Checking configuration…')}
+          </span>{' '}
+          <button
+            type="button"
+            id={retryId}
+            aria-labelledby={`${retryId} ${nameId}`}
+            className="button button-quiet"
+            onClick={retry}
+          >
+            {t('Retry checks')}
+          </button>
+        </span>
+      )
+    )
+  if (status === 'error') return null
+  const result = configuration(item)
+  if (line === 'title')
+    return (
+      !result.passed &&
+      !result.unknown && <span className="badge badge-warning">{t(result.label)}</span>
+    )
+  return result.passed && <span className="badge badge-success row-spare">{t(result.label)}</span>
+}
+
 export function ConfigurationChecks({
   event,
   item,
   status,
   retry,
   editor = false,
-}: {
+  nameId,
+}: Checks & {
   event: EventType
-  item: EventReadiness | undefined
-  status: 'loading' | 'error' | 'ready'
-  retry: () => void
   editor?: boolean
+  /** In a list row: the record name's element, which completes the name of each action. */
+  nameId?: string
 }) {
   const { t } = useI18n()
+  const named = (key: string) => {
+    if (!nameId) return {}
+    const id = `${nameId}-${key}`
+    return { id, 'aria-labelledby': `${id} ${nameId}` }
+  }
+  const className = nameId ? 'row-note' : 'table-value event-checks'
+  const retryButton = (
+    <button
+      type="button"
+      className={`button ${nameId ? 'button-quiet' : 'button-small'}`}
+      onClick={retry}
+      {...named('retry')}
+    >
+      {t('Retry checks')}
+    </button>
+  )
   if (status !== 'ready')
     return (
-      <div className="table-value event-checks">
+      <div className={className}>
         <span className="badge" role="status">
           {t(status === 'loading' ? 'Checking configuration…' : 'Configuration check failed')}
         </span>
-        <button type="button" className="button button-small" onClick={retry}>
-          {t('Retry checks')}
-        </button>
+        {retryButton}
       </div>
     )
   const result = configuration(item)
@@ -159,13 +221,22 @@ export function ConfigurationChecks({
     self_profile: { path: PATHS.settings, label: 'Review profile' },
     self_conferences: { path: PATHS.conferences, label: 'Review conference accounts' },
   }
+  const canRetry = result.unknown || teamFixes.includes('retry_summary')
+  // A row shows its state beside the name, so an issue with the same words adds nothing.
+  const issues = [...new Set(result.issues.map((issue) => issue.label))].filter(
+    (label) => !nameId || label !== result.label,
+  )
+  const hasLinks = [...fixes].some((fix) => fix === 'ask_member' || Object.hasOwn(entries, fix))
+  if (nameId && !result.unknown && !issues.length && !hasLinks && !canRetry) return null
   return (
-    <div className="table-value event-checks">
-      <span
-        className={`badge${result.passed ? ' badge-success' : result.unknown ? '' : ' badge-warning'}`}
-      >
-        {t(result.label)}
-      </span>
+    <div className={className}>
+      {(!nameId || result.unknown) && (
+        <span
+          className={`badge${result.passed ? ' badge-success' : result.unknown ? '' : ' badge-warning'}`}
+        >
+          {t(result.label)}
+        </span>
+      )}
       {editor && item?.enablement === 'disabled' && (
         <>
           <span>{t('Disabled')}</span>
@@ -178,9 +249,9 @@ export function ConfigurationChecks({
           <a href="#round-robin-heading">{t('Review round-robin activation')}</a>
         </>
       )}
-      {result.issues.length > 0 && (
+      {issues.length > 0 && (
         <ul className="event-check-issues">
-          {[...new Set(result.issues.map((issue) => issue.label))].map((label) => (
+          {issues.map((label) => (
             <li key={label}>{t(label)}</li>
           ))}
         </ul>
@@ -191,7 +262,9 @@ export function ConfigurationChecks({
           {editor ? (
             <a href="#hosts-heading">{t('Review hosts')}</a>
           ) : (
-            <Link to={`${eventTypePath(event.id)}#hosts-heading`}>{t('Review hosts')}</Link>
+            <Link to={`${eventTypePath(event.id)}#hosts-heading`} {...named('hosts')}>
+              {t('Review hosts')}
+            </Link>
           )}
         </>
       )}
@@ -206,16 +279,12 @@ export function ConfigurationChecks({
         if (!Object.hasOwn(entries, fix)) return null
         const entry = entries[fix]
         return (
-          <Link key={fix} to={entry.path}>
+          <Link key={fix} to={entry.path} {...named(fix)}>
             {t(entry.label)}
           </Link>
         )
       })}
-      {(result.unknown || teamFixes.includes('retry_summary')) && (
-        <button type="button" className="button button-small" onClick={retry}>
-          {t('Retry checks')}
-        </button>
-      )}
+      {canRetry && retryButton}
     </div>
   )
 }

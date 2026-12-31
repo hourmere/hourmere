@@ -35,13 +35,12 @@ const TEAM = {
 }
 const teamRoute = `GET /api/v1/teams/${TEAM.organization.id}/readiness`
 const row = (title = 'Intro call') =>
-  screen.getByRole('rowheader', { name: title }).closest('tr') as HTMLElement
-const configuration = (title = 'Intro call', language: 'en' | 'zh-CN' = 'en') => {
-  const label = language === 'en' ? 'Configuration checks' : '配置检查'
-  const cell = row(title).querySelector<HTMLElement>(`[data-label="${label}"]`)
-  expect(cell, `separate ${label} cell`).not.toBeNull()
-  return cell as HTMLElement
-}
+  screen.getByRole('link', { name: title }).closest('li') as HTMLElement
+/** Its state is beside the name or ends the details line; problems and their fixes follow. */
+const configuration = row
+/** Fix links, without the row's own links to the event, its settings and its booking page. */
+const fixLinks = (title = 'Intro call') =>
+  Array.from(row(title).querySelectorAll<HTMLAnchorElement>('.row-note a'))
 
 function signal(overrides: Partial<Signal> = {}): Signal {
   return {
@@ -141,7 +140,7 @@ function server(events: EventType[] = [eventType()], overrides: Routes = {}, me 
 
 async function open() {
   renderApp('/app/event-types')
-  await screen.findByRole('rowheader', { name: 'Intro call' })
+  await screen.findByRole('link', { name: 'Intro call' })
 }
 
 describe('event type configuration checks', () => {
@@ -226,26 +225,22 @@ describe('event type configuration checks', () => {
         },
       )
       await open()
-      await within(configuration('Intro call', language)).findByText(
+      await within(configuration()).findByText(
         language === 'en' ? 'Configuration needs attention' : '配置需要处理',
       )
       const enabled = within(row())
-      expect(enabled.getByText(language === 'en' ? 'Active' : '启用')).toBeDefined()
+      expect(enabled.getByRole('switch', { checked: true })).toBeDefined()
       expect(enabled.getByText(language === 'en' ? 'Unlisted' : '仅限链接')).toBeDefined()
       const disabled = within(row('Disabled complete'))
       expect(disabled.getByText(language === 'en' ? 'Inactive' : '未启用')).toBeDefined()
       expect(
-        within(configuration('Disabled complete', language)).getByText(
+        within(configuration('Disabled complete')).getByText(
           language === 'en' ? 'Configuration checks passed' : '配置检查通过',
         ),
       ).toBeDefined()
-      expect(configuration('Intro call', language).querySelector('.badge-success')).toBeNull()
-      expect(
-        configuration('Disabled complete', language).querySelector('.badge-success'),
-      ).not.toBeNull()
-      expect(
-        within(configuration('Intro call', language)).getByRole('link').getAttribute('href'),
-      ).toBe('/app/availability')
+      expect(configuration().querySelector('.badge-success')).toBeNull()
+      expect(configuration('Disabled complete').querySelector('.badge-success')).not.toBeNull()
+      expect(fixLinks()[0]?.getAttribute('href')).toBe('/app/availability')
       expect(
         screen.getByText(
           language === 'en'
@@ -313,12 +308,12 @@ describe('event type configuration checks', () => {
       await open()
       await waitFor(() =>
         expect(
-          within(configuration()).queryByRole('button', { name: 'Retry checks' }),
+          within(configuration()).queryByRole('button', { name: 'Retry checks Intro call' }),
         ).not.toBeNull(),
       )
       expect(within(configuration()).queryByText('Configuration checks passed')).toBeNull()
       expect(configuration().querySelector('.badge-success')).toBeNull()
-      expect(within(row()).getByText('Active')).toBeDefined()
+      expect(within(row()).getByRole('switch', { checked: true })).toBeDefined()
     },
   )
 
@@ -329,7 +324,7 @@ describe('event type configuration checks', () => {
         'GET /api/v1/readiness/self': () => json(200, selfPage([selfCheck({ summary })])),
       })
       await open()
-      await within(configuration()).findByRole('button', { name: 'Retry checks' })
+      await within(configuration()).findByRole('button', { name: 'Retry checks Intro call' })
       expect(configuration().querySelector('.badge-success')).toBeNull()
       expect(within(configuration()).queryByText('Configuration checks passed')).toBeNull()
     },
@@ -342,7 +337,7 @@ describe('event type configuration checks', () => {
         'GET /api/v1/readiness/self': () => json(200, selfPage([selfCheck({ summary })])),
       })
       await open()
-      await within(configuration()).findByRole('button', { name: 'Retry checks' })
+      await within(configuration()).findByRole('button', { name: 'Retry checks Intro call' })
       expect(configuration().querySelector('.badge-success')).toBeNull()
       expect(within(configuration()).queryByText('Configuration checks passed')).toBeNull()
     },
@@ -391,10 +386,12 @@ describe('event type configuration checks', () => {
     await within(configuration()).findByText('Selected calendars cannot provide conflict checks.')
     expect(
       within(configuration())
-        .getByRole('link', { name: 'Review calendar sync' })
+        .getByRole('link', { name: 'Review calendar sync Intro call' })
         .getAttribute('href'),
     ).toBe('/app/calendars')
-    expect(within(configuration()).getByRole('button', { name: 'Retry checks' })).toBeDefined()
+    expect(
+      within(configuration()).getByRole('button', { name: 'Retry checks Intro call' }),
+    ).toBeDefined()
     expect(configuration().querySelector('.badge-success')).toBeNull()
     expect(within(configuration()).queryByText('Configuration checks passed')).toBeNull()
   })
@@ -404,7 +401,7 @@ describe('event type configuration checks', () => {
       'GET /api/v1/readiness/self': () => json(200, selfPage([])),
     })
     await open()
-    await within(configuration()).findByRole('button', { name: 'Retry checks' })
+    await within(configuration()).findByRole('button', { name: 'Retry checks Intro call' })
     expect(configuration().querySelector('.badge-success')).toBeNull()
     expect(within(configuration()).queryByText('Configuration checks passed')).toBeNull()
   })
@@ -449,9 +446,7 @@ describe('event type configuration checks', () => {
       ),
     )
     await within(configuration('Second event')).findByText('Calendar sync needs attention')
-    expect(
-      within(configuration('Intro call')).getByText('Configuration checks passed'),
-    ).toBeDefined()
+    expect(within(configuration()).getByText('Configuration checks passed')).toBeDefined()
   })
 
   it('keeps the list usable after a readiness request fails and retries only the checks', async () => {
@@ -466,7 +461,9 @@ describe('event type configuration checks', () => {
     expect(within(row()).getByRole('link', { name: 'Edit Intro call' })).toBeDefined()
     expect(configuration().querySelector('.badge-success')).toBeNull()
     recovered = true
-    await user.click(within(configuration()).getByRole('button', { name: 'Retry checks' }))
+    await user.click(
+      within(configuration()).getByRole('button', { name: 'Retry checks Intro call' }),
+    )
     await within(configuration()).findByText('Configuration checks passed')
     expect(api.to('GET /api/v1/readiness/self')).toHaveLength(2)
     expect(api.to('GET /api/v1/event-types')).toHaveLength(1)
@@ -483,7 +480,9 @@ describe('event type configuration checks', () => {
     await open()
     expect(within(configuration()).getByText('Checking configuration…')).toBeDefined()
     expect(configuration().querySelector('.badge-success')).toBeNull()
-    await user.click(within(configuration()).getByRole('button', { name: 'Retry checks' }))
+    await user.click(
+      within(configuration()).getByRole('button', { name: 'Retry checks Intro call' }),
+    )
     await within(configuration()).findByText('Configuration checks passed')
     await pending.answer(json(500, { error: 'internal_error' }))
     expect(within(configuration()).getByText('Configuration checks passed')).toBeDefined()
@@ -514,8 +513,8 @@ describe('event type configuration checks', () => {
         ),
     })
     await open()
-    const link = await within(configuration()).findByRole('link')
-    expect(link.getAttribute('href')).toBe(target)
+    await waitFor(() => expect(fixLinks()).toHaveLength(1))
+    expect(fixLinks()[0]?.getAttribute('href')).toBe(target)
   })
 
   it('links an explicitly selected schedule directly to its editor', async () => {
@@ -538,7 +537,9 @@ describe('event type configuration checks', () => {
         ),
     })
     await open()
-    const link = await within(configuration()).findByRole('link', { name: 'Review schedule' })
+    const link = await within(configuration()).findByRole('link', {
+      name: 'Review schedule Intro call',
+    })
     expect(link.getAttribute('href')).toBe(`/app/availability/${SCHEDULE_ID}`)
   })
 
@@ -572,12 +573,12 @@ describe('event type configuration checks', () => {
           ),
       })
       await open()
-      const checks = within(configuration('Intro call', language))
+      const checks = within(configuration())
       const link = await checks.findByRole('link', {
-        name: language === 'en' ? 'Set working hours' : '设置工作时间',
+        name: language === 'en' ? 'Set working hours Intro call' : '设置工作时间 Intro call',
       })
       expect(link.getAttribute('href')).toBe('/app/availability')
-      expect(checks.getAllByRole('link')).toHaveLength(1)
+      expect(fixLinks()).toHaveLength(1)
       expect(
         checks.getByText(language === 'en' ? 'Configuration needs attention' : '配置需要处理', {
           selector: '.badge',
@@ -596,7 +597,7 @@ describe('event type configuration checks', () => {
       'GET /api/v1/readiness/self': () => json(200, body),
     })
     await open()
-    await within(configuration()).findByRole('button', { name: 'Retry checks' })
+    await within(configuration()).findByRole('button', { name: 'Retry checks Intro call' })
     expect(configuration().querySelector('.badge-success')).toBeNull()
     expect(within(configuration()).queryByText('Configuration checks passed')).toBeNull()
   })
@@ -618,7 +619,7 @@ describe('event type configuration checks', () => {
         ),
     })
     await open()
-    await within(configuration()).findByRole('button', { name: 'Retry checks' })
+    await within(configuration()).findByRole('button', { name: 'Retry checks Intro call' })
     expect(configuration().querySelector('.badge-success')).toBeNull()
     expect(within(configuration()).queryByText('Configuration checks passed')).toBeNull()
   })
@@ -665,12 +666,10 @@ describe('event type configuration checks', () => {
         ),
     })
     await open()
-    await waitFor(() => expect(within(configuration()).getAllByRole('link')).toHaveLength(3))
-    expect(
-      within(configuration())
-        .getAllByRole('link')
-        .map((link) => link.getAttribute('href')),
-    ).toEqual(expect.arrayContaining(['/app/availability', '/app/calendars', '/app/conferences']))
+    await waitFor(() => expect(fixLinks()).toHaveLength(3))
+    expect(fixLinks().map((link) => link.getAttribute('href'))).toEqual(
+      expect.arrayContaining(['/app/availability', '/app/calendars', '/app/conferences']),
+    )
   })
 })
 
@@ -715,11 +714,11 @@ describe('team event type configuration checks', () => {
         TEAM,
       )
       await open()
-      await within(configuration('Intro call', language)).findByText(
+      await within(configuration()).findByText(
         language === 'en' ? 'Configuration checks passed' : '配置检查通过',
       )
-      expect(within(configuration('Intro call', language)).queryByRole('link')).toBeNull()
-      expect(within(row()).getByText(language === 'en' ? 'Active' : '启用')).toBeDefined()
+      expect(fixLinks()).toHaveLength(0)
+      expect(within(row()).getByRole('switch', { checked: true })).toBeDefined()
       expect(
         within(row()).getByText(language === 'en' ? 'Needs activation' : '待激活'),
       ).toBeDefined()
@@ -762,13 +761,13 @@ describe('team event type configuration checks', () => {
       )
       await open()
       const checks = within(configuration())
-      await checks.findByRole('link', { name: 'Review hosts' })
-      expect(checks.queryByRole('link', { name: 'Review event settings' }) !== null).toBe(
-        needsEventSettings,
-      )
+      await checks.findByRole('link', { name: 'Review hosts Intro call' })
+      expect(
+        checks.queryByRole('link', { name: 'Review event settings Intro call' }) !== null,
+      ).toBe(needsEventSettings)
       expect(checks.queryByText('Configuration checks passed')).toBeNull()
-      expect(checks.queryByText('Needs activation')).toBeNull()
-      expect(within(row()).getByRole('link', { name: 'Needs activation' })).toBeDefined()
+      expect(row().querySelector('.row-note')?.textContent).not.toContain('Needs activation')
+      expect(within(row()).getByRole('link', { name: 'Needs activation Intro call' })).toBeDefined()
     },
   )
 
@@ -801,10 +800,10 @@ describe('team event type configuration checks', () => {
     expect(
       checks.getByText('Ask the hosts to review their personal working hours and calendars.'),
     ).toBeDefined()
-    expect(checks.getByRole('link', { name: 'Review event settings' }).getAttribute('href')).toBe(
-      `/app/event-types/${EVENT_TYPE_ID}`,
-    )
-    expect(checks.getByRole('link', { name: 'Review hosts' }).getAttribute('href')).toBe(
+    expect(
+      checks.getByRole('link', { name: 'Review event settings Intro call' }).getAttribute('href'),
+    ).toBe(`/app/event-types/${EVENT_TYPE_ID}`)
+    expect(checks.getByRole('link', { name: 'Review hosts Intro call' }).getAttribute('href')).toBe(
       `/app/event-types/${EVENT_TYPE_ID}#hosts-heading`,
     )
     expect(checks.queryByRole('link', { name: /calendar|availability/i })).toBeNull()
@@ -868,7 +867,9 @@ describe('team event type configuration checks', () => {
     await within(configuration()).findByText('Configuration not checked')
     expect(configuration().querySelector('.badge-success')).toBeNull()
     recovered = true
-    await user.click(within(configuration()).getByRole('button', { name: 'Retry checks' }))
+    await user.click(
+      within(configuration()).getByRole('button', { name: 'Retry checks Intro call' }),
+    )
     await within(configuration()).findByText('Configuration checks passed')
     expect(api.to(teamRoute)).toHaveLength(2)
   })
@@ -888,7 +889,7 @@ describe('team event type configuration checks', () => {
         TEAM,
       )
       await open()
-      await within(configuration()).findByRole('button', { name: 'Retry checks' })
+      await within(configuration()).findByRole('button', { name: 'Retry checks Intro call' })
       expect(configuration().querySelector('.badge-success')).toBeNull()
       expect(within(configuration()).queryByText('Configuration checks passed')).toBeNull()
     },
@@ -903,7 +904,7 @@ describe('team event type configuration checks', () => {
       TEAM,
     )
     await open()
-    await within(configuration()).findByRole('button', { name: 'Retry checks' })
+    await within(configuration()).findByRole('button', { name: 'Retry checks Intro call' })
     expect(configuration().querySelector('.badge-success')).toBeNull()
     expect(within(configuration()).queryByText('Configuration checks passed')).toBeNull()
   })

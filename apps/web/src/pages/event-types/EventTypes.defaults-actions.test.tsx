@@ -121,7 +121,7 @@ it('optimistically toggles, mutes the row, pins organization and rolls back a fa
   expect(toggle.getAttribute('aria-checked')).toBe('true')
   await user.click(toggle)
   expect(toggle.getAttribute('aria-checked')).toBe('false')
-  expect(toggle.closest('tr')?.className).toContain('event-type-inactive')
+  expect(toggle.closest('li')?.className).toContain('row-inactive')
   expect((toggle as HTMLButtonElement).disabled).toBe(true)
   await waitFor(() => expect(api.to(`PATCH /api/v1/event-types/${EVENT_TYPE_ID}`)).toHaveLength(1))
   const request = api.to(`PATCH /api/v1/event-types/${EVENT_TYPE_ID}`)[0]
@@ -130,7 +130,7 @@ it('optimistically toggles, mutes the row, pins organization and rolls back a fa
   await pending.answer(json(500, { error: 'internal_error' }))
   await screen.findByRole('alert')
   expect(toggle.getAttribute('aria-checked')).toBe('true')
-  expect(toggle.closest('tr')?.className).not.toContain('event-type-inactive')
+  expect(toggle.closest('li')?.className).not.toContain('row-inactive')
 })
 
 it('keeps a successful toggle and opens the copied event from the menu', async () => {

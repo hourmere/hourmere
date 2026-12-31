@@ -70,7 +70,7 @@ function server(event: EventType, item = check(), pending?: ReturnType<typeof la
   })
 }
 
-const row = () => screen.getByRole('rowheader', { name: 'Intro call' }).closest('tr') as HTMLElement
+const row = () => screen.getByRole('link', { name: 'Intro call' }).closest('li') as HTMLElement
 const url = () => `${window.location.origin}/team/Design-TEAM/intro-call`
 
 describe('team list readiness and saved sharing', () => {
@@ -160,7 +160,7 @@ describe('team list readiness and saved sharing', () => {
       )
       renderApp('/app/event-types')
       const review = await screen.findByRole('link', {
-        name: language === 'en' ? 'Review hosts' : '检查主持人',
+        name: language === 'en' ? 'Review hosts Intro call' : '检查主持人 Intro call',
       })
       expect(review.getAttribute('href')).toBe(`/app/event-types/${EVENT_TYPE_ID}#hosts-heading`)
       expect(row().textContent).toContain(
@@ -216,7 +216,7 @@ describe('team list readiness and saved sharing', () => {
     const user = userEvent.setup()
     server(teamEvent('round_robin', event), item)
     renderApp('/app/event-types')
-    await screen.findByRole('rowheader', { name: 'Intro call' })
+    await screen.findByRole('link', { name: 'Intro call' })
     await screen.findByText(
       item.summary === 'check_failed'
         ? 'Configuration check failed'
@@ -229,9 +229,9 @@ describe('team list readiness and saved sharing', () => {
     expect(within(row()).queryByRole('link', { name: /\/team\// })).toBeNull()
     expect(within(row()).queryByRole('button', { name: 'Copy link for Intro call' })).toBeNull()
     if (event.isActive === false)
-      expect(within(row()).getByRole('link', { name: 'Inactive' }).getAttribute('href')).toBe(
-        `/app/event-types/${EVENT_TYPE_ID}#event-enablement`,
-      )
+      expect(
+        within(row()).getByRole('link', { name: 'Inactive Intro call' }).getAttribute('href'),
+      ).toBe(`/app/event-types/${EVENT_TYPE_ID}#event-enablement`)
     await user.click(within(row()).getByRole('link', { name: 'Edit Intro call' }))
     const share = await screen.findByRole('region', { name: 'View and share' })
     await screen.findByRole('heading', { name: 'Saved event checks' })
@@ -308,7 +308,7 @@ describe('team list readiness and saved sharing', () => {
     const pending = later()
     server(teamEvent('round_robin'), check(), pending)
     renderApp('/app/event-types')
-    await screen.findByRole('rowheader', { name: 'Intro call' })
+    await screen.findByRole('link', { name: 'Intro call' })
     expect(within(row()).getByRole('button', { name: 'Copy link for Intro call' })).toBeDefined()
     expect(within(row()).getByText('Checking configuration…')).toBeDefined()
     expect(within(row()).queryByText('No public booking link')).toBeNull()

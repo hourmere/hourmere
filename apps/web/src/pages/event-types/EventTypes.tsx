@@ -32,9 +32,10 @@ import { useTeamManagementAccess } from '../../team-management.tsx'
 import { teamPageAllows } from '../../team-page-permissions.ts'
 import { validDefault } from '../availability/valid-default.ts'
 import { useBookingLink } from '../booking-links.ts'
-import { ConfigurationChecks } from './ConfigurationChecks.tsx'
+import { ConfigurationChecks, ConfigurationStatus } from './ConfigurationChecks.tsx'
 import { EventEmbedAction } from './EventEmbedAction.tsx'
 import { teamReadinessBlocksSharing, useEventReadiness } from './event-readiness.ts'
+import { schedulingLabels } from './event-settings-summaries.tsx'
 import { PersonalSetupGuide } from './PersonalSetupGuide.tsx'
 
 async function loadPage(signal: AbortSignal) {
@@ -201,7 +202,7 @@ function EventTypesCatalogue() {
               }
             />
           ) : (
-            <EventTypeTable
+            <EventTypeList
               eventTypes={eventTypes}
               me={me}
               profile={state.data.profile}
@@ -215,7 +216,7 @@ function EventTypesCatalogue() {
   )
 }
 
-function EventTypeTable({
+function EventTypeList({
   eventTypes,
   me,
   profile,
@@ -270,233 +271,238 @@ function EventTypeTable({
   const [readiness, retryChecks] = useEventReadiness(me, readinessVersion)
 
   return (
-    <div className="table-container">
+    <div>
       {failure && (
         <p className="alert alert-error" role="alert">
           {uiText(failure)}
         </p>
       )}
-      <table className="table table-event-types">
-        {readiness.status !== 'unavailable' && (
-          <caption>
-            {t('Passing checks don’t guarantee open times. Open the booking link to confirm.')}
-          </caption>
-        )}
-        <thead>
-          <tr>
-            <th scope="col">{t('Title')}</th>
-            <th scope="col" className="fit nowrap">
-              {t('Duration')}
-            </th>
-            <th scope="col">{t('Booking link')}</th>
-            <th scope="col" className="fit nowrap">
-              {t('Status')}
-            </th>
-            {readiness.status !== 'unavailable' && <th scope="col">{t('Configuration checks')}</th>}
-            <th scope="col" className="fit">
-              <span className="visually-hidden">{t('Actions')}</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {eventTypes
-            .filter((event) => !deleted.includes(event.id))
-            .map((original) => {
-              const override = overrides[original.id]
-              const currentOverride =
-                override && (busy.includes(original.id) || override.base === original)
-              const e = currentOverride ? override.value : original
-              const ownEvent = e.ownerUserId === me.user.id
-              const canEdit = ownEvent || teamPageAllows(me, 'event_types.update', canManage)
-              const canOpenEditor =
-                !me.teamManagementPermissions ||
-                canEdit ||
-                me.teamManagementPermissions.some((operation) =>
-                  [
-                    'event_types.assign_hosts',
-                    'event_types.list_host_candidates',
-                    'event_types.activate_round_robin',
-                    'event_notifications.update',
-                    'event_types.update_success_redirect',
-                    'event_types.delete',
-                    'waitlists.update_settings',
-                    'waitlists.list_entries',
-                    'one_time_links.read',
-                  ].includes(operation),
-                )
-              const canDuplicate = !me.teamManagementPermissions
-                ? canManage
-                : teamPageAllows(me, 'event_types.duplicate', false) &&
-                  teamPageAllows(me, 'event_types.assign_hosts', false) &&
-                  teamPageAllows(me, 'event_notifications.update', false) &&
-                  (!e.successRedirect ||
-                    teamPageAllows(me, 'event_types.update_success_redirect', false)) &&
-                  (!e.waitlist?.enabled || teamPageAllows(me, 'waitlists.update_settings', false))
-              const canDelete =
-                (me.teamManagementPermissions && ownEvent) ||
-                teamPageAllows(me, 'event_types.delete', canManage)
-              const item = readiness.status === 'ready' ? readiness.data.get(e.id) : undefined
-              const isActive =
-                e.isActive &&
-                (currentOverride || e.ownerUserId !== null || item?.enablement !== 'disabled')
-              const roundRobinActive = e.roundRobinActive && item?.activation !== 'inactive'
-              const pathname =
-                e.ownerUserId === null &&
-                !me.organization.personal &&
-                isActive &&
-                !teamReadinessBlocksSharing(item) &&
-                ((e.schedulingType === 'individual' && e.hosts.length === 1) ||
-                  (e.schedulingType === 'collective' &&
-                    e.hosts.length >= 2 &&
-                    e.hosts.length <= 8) ||
-                  (e.schedulingType === 'round_robin' &&
-                    roundRobinActive &&
-                    e.hosts.length >= 1 &&
-                    e.hosts.length <= 8)) &&
-                isPublicTeamSlug(me.organization.slug)
-                  ? publicTeamEventPath(me.organization.slug, e.slug)
-                  : profile && e.ownerUserId === me.user.id
-                    ? publicPagePath(profile.handle, e.slug)
-                    : null
-              return (
-                <tr key={e.id} className={!isActive ? 'event-type-inactive' : undefined}>
-                  <th scope="row" data-label={t('Title')} className="user-content">
-                    <Link to={eventTypePath(e.id)}>
+      {readiness.status !== 'unavailable' && (
+        <p id="event-types-note" className="row-list-note">
+          {t('Passing checks don’t guarantee open times. Open the booking link to confirm.')}
+        </p>
+      )}
+      <ul
+        className="row-list"
+        // biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics without markers.
+        role="list"
+        aria-label={t('Event types')}
+        aria-describedby={readiness.status !== 'unavailable' ? 'event-types-note' : undefined}
+      >
+        {eventTypes
+          .filter((event) => !deleted.includes(event.id))
+          .map((original) => {
+            const override = overrides[original.id]
+            const currentOverride =
+              override && (busy.includes(original.id) || override.base === original)
+            const e = currentOverride ? override.value : original
+            const ownEvent = e.ownerUserId === me.user.id
+            const canEdit = ownEvent || teamPageAllows(me, 'event_types.update', canManage)
+            const canOpenEditor =
+              !me.teamManagementPermissions ||
+              canEdit ||
+              me.teamManagementPermissions.some((operation) =>
+                [
+                  'event_types.assign_hosts',
+                  'event_types.list_host_candidates',
+                  'event_types.activate_round_robin',
+                  'event_notifications.update',
+                  'event_types.update_success_redirect',
+                  'event_types.delete',
+                  'waitlists.update_settings',
+                  'waitlists.list_entries',
+                  'one_time_links.read',
+                ].includes(operation),
+              )
+            const canDuplicate = !me.teamManagementPermissions
+              ? canManage
+              : teamPageAllows(me, 'event_types.duplicate', false) &&
+                teamPageAllows(me, 'event_types.assign_hosts', false) &&
+                teamPageAllows(me, 'event_notifications.update', false) &&
+                (!e.successRedirect ||
+                  teamPageAllows(me, 'event_types.update_success_redirect', false)) &&
+                (!e.waitlist?.enabled || teamPageAllows(me, 'waitlists.update_settings', false))
+            const canDelete =
+              (me.teamManagementPermissions && ownEvent) ||
+              teamPageAllows(me, 'event_types.delete', canManage)
+            const item = readiness.status === 'ready' ? readiness.data.get(e.id) : undefined
+            const isActive =
+              e.isActive &&
+              (currentOverride || e.ownerUserId !== null || item?.enablement !== 'disabled')
+            const roundRobinActive = e.roundRobinActive && item?.activation !== 'inactive'
+            const pathname =
+              e.ownerUserId === null &&
+              !me.organization.personal &&
+              isActive &&
+              !teamReadinessBlocksSharing(item) &&
+              ((e.schedulingType === 'individual' && e.hosts.length === 1) ||
+                (e.schedulingType === 'collective' && e.hosts.length >= 2 && e.hosts.length <= 8) ||
+                (e.schedulingType === 'round_robin' &&
+                  roundRobinActive &&
+                  e.hosts.length >= 1 &&
+                  e.hosts.length <= 8)) &&
+              isPublicTeamSlug(me.organization.slug)
+                ? publicTeamEventPath(me.organization.slug, e.slug)
+                : profile && e.ownerUserId === me.user.id
+                  ? publicPagePath(profile.handle, e.slug)
+                  : null
+            const nameId = `event-type-name-${e.id}`
+            const checks = { item, nameId, retry: retryChecks }
+            const canToggle = me.teamManagementPermissions ? canEdit : canManage
+            const needsTeamSlug =
+              !pathname &&
+              e.ownerUserId === null &&
+              e.schedulingType !== 'round_robin' &&
+              !isPublicTeamSlug(me.organization.slug)
+            return (
+              <li key={e.id} className={isActive ? 'row' : 'row row-inactive'}>
+                <div className="row-body">
+                  <div className="row-title">
+                    <Link id={nameId} to={eventTypePath(e.id)} className="row-name user-content">
                       <bdi>{e.title}</bdi>
                     </Link>
-                  </th>
-                  <td data-label={t('Duration')} className="fit nowrap">
-                    <div className="table-value">
-                      {formatMinutes(e.durationMinutes, displayLocale)}
-                    </div>
-                  </td>
-                  <td data-label={t('Booking link')} className="link-cell user-content">
-                    <div className="table-value">
-                      {pathname ? (
-                        <EventLink pathname={pathname} event={e} />
-                      ) : (
-                        <span className="muted">
-                          {e.ownerUserId === null
-                            ? e.schedulingType !== 'round_robin' &&
-                              !isPublicTeamSlug(me.organization.slug)
-                              ? TEAM_LINK_SLUG_HINT
-                              : t('No public booking link')
-                            : `/${e.slug}`}
-                        </span>
-                      )}
-                      {e.ownerUserId === null && readiness.status === 'unavailable' && (
-                        <span className="muted">
-                          {t('Readiness checks are unavailable for this account.')}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td data-label={t('Status')} className="fit">
-                    <div className="table-value event-enablement">
-                      {(me.teamManagementPermissions ? canEdit : canManage) && (
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={isActive}
-                          aria-label={t('Enable {0}', { '0': e.title })}
-                          className="switch"
-                          disabled={busy.includes(e.id)}
-                          onClick={() => void toggle({ ...e, isActive }, original)}
-                        />
-                      )}
-                      {e.isHidden && <span className="badge">{t('Unlisted')}</span>}
-                      {isActive ? (
-                        <span className="badge badge-success">{t('Active')}</span>
-                      ) : e.ownerUserId === null ? (
-                        <Link to={`${eventTypePath(e.id)}#event-enablement`} className="badge">
-                          {t('Inactive')}
-                        </Link>
-                      ) : (
-                        <span className="badge">{t('Inactive')}</span>
-                      )}
-                      {e.schedulingType === 'round_robin' &&
-                        (roundRobinActive ? (
-                          <span className="badge">{t('Round robin activated')}</span>
-                        ) : (
-                          <Link to={eventTypePath(e.id)} className="badge badge-warning">
-                            {t('Needs activation')}
+                    {/* The switch already says "on"; people without one still need the words. */}
+                    {isActive
+                      ? !canToggle && <span className="badge badge-success">{t('Active')}</span>
+                      : (e.ownerUserId === null && (
+                          <Link
+                            id={`${nameId}-inactive`}
+                            aria-labelledby={`${nameId}-inactive ${nameId}`}
+                            to={`${eventTypePath(e.id)}#event-enablement`}
+                            className="badge"
+                          >
+                            {t('Inactive')}
                           </Link>
-                        ))}
-                    </div>
-                  </td>
-                  {readiness.status !== 'unavailable' && (
-                    <td data-label={t('Configuration checks')}>
-                      <ConfigurationChecks
-                        event={e}
-                        item={item}
-                        status={readiness.status}
-                        retry={retryChecks}
-                      />
-                    </td>
-                  )}
-                  <td className="actions">
-                    <span className="event-row-actions">
-                      {canOpenEditor && (
-                        <Link
-                          to={eventTypePath(e.id)}
-                          className="button button-small"
-                          aria-label={t('Edit {0}', { '0': e.title })}
-                        >
-                          {t('Edit')}
-                        </Link>
-                      )}
-                      <EventEmbedAction
-                        inMenu
-                        disabled={busy.includes(e.id)}
-                        onDuplicate={
-                          canDuplicate
-                            ? async () => {
-                                const copy = await unwrap(
-                                  api.POST('/api/v1/event-types/{id}/duplicate', {
-                                    params: { path: { id: e.id } },
-                                    headers,
-                                    body: {},
-                                  }),
-                                )
-                                if (mounted.current) navigate(eventTypePath(copy.id))
-                              }
-                            : undefined
-                        }
-                        onDelete={
-                          canDelete
-                            ? async () => {
-                                await unwrap(
-                                  api.DELETE('/api/v1/event-types/{id}', {
-                                    params: { path: { id: e.id } },
-                                    headers,
-                                  }),
-                                )
-                                setDeleted((ids) => [...ids, e.id])
-                              }
-                            : undefined
-                        }
-                        event={{ ...e, isActive }}
-                        bookingPath={
-                          e.schedulingType === 'round_robin' && !roundRobinActive ? null : pathname
-                        }
-                      />
+                        )) || <span className="badge">{t('Inactive')}</span>}
+                    {e.isHidden && <span className="badge">{t('Unlisted')}</span>}
+                    {e.schedulingType === 'round_robin' && !roundRobinActive && (
+                      <Link
+                        id={`${nameId}-activation`}
+                        aria-labelledby={`${nameId}-activation ${nameId}`}
+                        to={eventTypePath(e.id)}
+                        className="badge badge-warning"
+                      >
+                        {t('Needs activation')}
+                      </Link>
+                    )}
+                    {readiness.status !== 'unavailable' && (
+                      <ConfigurationStatus {...checks} status={readiness.status} line="title" />
+                    )}
+                  </div>
+                  <div className="row-meta">
+                    <span>
+                      {(e.allowedDurationsMinutes.length
+                        ? e.allowedDurationsMinutes
+                        : [e.durationMinutes]
+                      )
+                        .map((minutes) => formatMinutes(minutes, displayLocale))
+                        .join(' / ')}
                     </span>
-                  </td>
-                </tr>
-              )
-            })}
-        </tbody>
-      </table>
+                    <span className="row-extra">
+                      {t(
+                        e.schedulingType === 'round_robin' && roundRobinActive
+                          ? 'Round robin activated'
+                          : schedulingLabels[e.schedulingType],
+                      )}
+                    </span>
+                    {pathname ? (
+                      <EventLink pathname={pathname} event={e} />
+                    ) : (
+                      !needsTeamSlug && (
+                        <span className={e.ownerUserId === null ? undefined : 'mono'}>
+                          {e.ownerUserId === null ? t('No public booking link') : `/${e.slug}`}
+                        </span>
+                      )
+                    )}
+                    {readiness.status !== 'unavailable' && (
+                      <ConfigurationStatus {...checks} status={readiness.status} line="meta" />
+                    )}
+                  </div>
+                  {needsTeamSlug && <p className="row-note">{TEAM_LINK_SLUG_HINT}</p>}
+                  {readiness.status === 'unavailable'
+                    ? e.ownerUserId === null && (
+                        <p className="row-note">
+                          {t('Readiness checks are unavailable for this account.')}
+                        </p>
+                      )
+                    : readiness.status !== 'loading' && (
+                        <ConfigurationChecks {...checks} event={e} status={readiness.status} />
+                      )}
+                </div>
+                <div className="row-actions">
+                  {canToggle && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isActive}
+                      aria-label={t('Enable {0}', { '0': e.title })}
+                      className="switch"
+                      disabled={busy.includes(e.id)}
+                      onClick={() => void toggle({ ...e, isActive }, original)}
+                    />
+                  )}
+                  <span className="row-action-slot">
+                    {pathname && <EventLinkCopy pathname={pathname} event={e} />}
+                  </span>
+                  {canOpenEditor && (
+                    <Link
+                      to={eventTypePath(e.id)}
+                      className="button button-small row-wide"
+                      aria-label={t('Edit {0}', { '0': e.title })}
+                    >
+                      {t('Edit')}
+                    </Link>
+                  )}
+                  <EventEmbedAction
+                    inMenu
+                    disabled={busy.includes(e.id)}
+                    onDuplicate={
+                      canDuplicate
+                        ? async () => {
+                            const copy = await unwrap(
+                              api.POST('/api/v1/event-types/{id}/duplicate', {
+                                params: { path: { id: e.id } },
+                                headers,
+                                body: {},
+                              }),
+                            )
+                            if (mounted.current) navigate(eventTypePath(copy.id))
+                          }
+                        : undefined
+                    }
+                    onDelete={
+                      canDelete
+                        ? async () => {
+                            await unwrap(
+                              api.DELETE('/api/v1/event-types/{id}', {
+                                params: { path: { id: e.id } },
+                                headers,
+                              }),
+                            )
+                            setDeleted((ids) => [...ids, e.id])
+                          }
+                        : undefined
+                    }
+                    event={{ ...e, isActive }}
+                    bookingPath={
+                      e.schedulingType === 'round_robin' && !roundRobinActive ? null : pathname
+                    }
+                  />
+                </div>
+              </li>
+            )
+          })}
+      </ul>
     </div>
   )
 }
 
-/** Only paths are visible in the table. Avoid a domain lookup per row until use. */
+/** Only paths are visible in the list. Avoid a domain lookup per row until use. */
 function EventLink({ pathname, event }: { pathname: string; event: EventType }) {
   const { t } = useI18n()
   const { href, url, resolveText } = useBookingLink(pathname, event, false)
   return (
-    <span className="booking-link">
+    <span className="booking-link row-path">
       <a
         href={href}
         title={resolveText ? pathname : (url ?? undefined)}
@@ -508,12 +514,20 @@ function EventLink({ pathname, event }: { pathname: string; event: EventType }) 
         <span className="booking-link-slug">/{encodeURIComponent(event.slug)}</span>
         <span className="visually-hidden"> {t('(opens in a new tab)')}</span>
       </a>
-      <CopyButton
-        text={url ?? pathname}
-        resolveText={resolveText}
-        label={t('Copy link')}
-        accessibleLabel={t('Copy link for {0}', { '0': event.title })}
-      />
     </span>
+  )
+}
+
+function EventLinkCopy({ pathname, event }: { pathname: string; event: EventType }) {
+  const { t } = useI18n()
+  const { url, resolveText } = useBookingLink(pathname, event, false)
+  return (
+    <CopyButton
+      icon
+      text={url ?? pathname}
+      resolveText={resolveText}
+      label={t('Copy link')}
+      accessibleLabel={t('Copy link for {0}', { '0': event.title })}
+    />
   )
 }

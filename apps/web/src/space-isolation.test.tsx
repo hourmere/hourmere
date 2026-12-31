@@ -128,7 +128,7 @@ describe('team context isolation across page remounts', () => {
     renderApp('/app/event-types')
     await waitFor(() => expect(reads).toBe(1))
     await chooseSpace('Team B')
-    await screen.findByRole('rowheader', { name: 'B event' })
+    await screen.findByRole('link', { name: 'B event' })
     const watch = watchFor('Stale A event')
     try {
       await pending.answer(
@@ -138,10 +138,10 @@ describe('team context isolation across page remounts', () => {
           ],
         }),
       )
-      expect(screen.getByRole('rowheader', { name: 'B event' })).toBeDefined()
+      expect(screen.getByRole('link', { name: 'B event' })).toBeDefined()
       expect(screen.queryByText('Stale A event')).toBeNull()
       await chooseSpace('Team A')
-      await screen.findByRole('rowheader', { name: 'Current A event' })
+      await screen.findByRole('link', { name: 'Current A event' })
       expect(watch.seen()).toBe(false)
       expect(api.to('GET /api/v1/event-types')).toHaveLength(3)
     } finally {
