@@ -447,6 +447,12 @@ html:has(.sidebar[data-open="true"]) {
   list-style: none;
 }
 
+.nav-group > ul + ul {
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border);
+}
+
 .sidenav a,
 .account-link {
   display: flex;
@@ -599,8 +605,20 @@ html:has(.sidebar[data-open="true"]) {
   white-space: nowrap;
 }
 
-/* Keep the account entry and its menu clear of floating browser controls. */
+/*
+ * In the drawer the open menu takes its room from the list, which then scrolls, so it never
+ * covers a destination. The entry stays at the bottom, clear of floating browser controls.
+ */
+.sidebar[data-compact="true"] .account-panel {
+  position: static;
+  max-block-size: none;
+  margin-block-end: var(--space-2);
+  box-shadow: none;
+}
+
 .sidebar[data-compact="true"] .account-menu {
+  display: flex;
+  flex-direction: column-reverse;
   padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
 }
 
@@ -618,6 +636,17 @@ html:has(.sidebar[data-open="true"]) {
 @media (max-height: 500px) {
   .sidebar[data-compact="true"][data-open="false"] {
     position: static;
+  }
+
+  /* Too low for a list beside the open account menu: the whole drawer scrolls instead. */
+  .sidebar[data-compact="true"] .sidebar-inner {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .sidebar[data-compact="true"] .sidenav {
+    flex: none;
+    overflow: visible;
   }
 }
 

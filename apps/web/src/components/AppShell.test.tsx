@@ -121,15 +121,8 @@ describe('admin shell layout', () => {
   })
 
   it.each([
-    [
-      'en',
-      'Main',
-      'Integrations',
-      'Calendars',
-      ['Scheduling', 'Team', 'Integrations'],
-      'My bookings',
-    ],
-    ['zh-CN', '主导航', '集成', '日历', ['预约', '团队', '集成'], '我的预约'],
+    ['en', 'Main', 'Integrations', 'Calendars', ['Scheduling', 'Integrations'], 'My bookings'],
+    ['zh-CN', '主导航', '集成', '日历', ['预约', '集成'], '我的预约'],
   ] as const)(
     'groups the destinations of a personal space in %s',
     (language, main, integrations, calendars, headings, bookings) => {
@@ -171,6 +164,33 @@ describe('admin shell layout', () => {
       ).toEqual(['/app/calendars', '/app/conferences', '/app/api-keys', '/app/connected-apps'])
     },
   )
+
+  it('separates shared pages in a personal space and heads them with Team in a team space', async () => {
+    const lists = () =>
+      [...document.querySelectorAll('.nav-group:not(.integration-nav)')].map((group) => [
+        group.querySelector('h2')?.textContent,
+        ...[...group.querySelectorAll('ul')].map((list) =>
+          [...list.querySelectorAll('a')].map((link) => link.textContent),
+        ),
+      ])
+    const scheduling = ['Event types', 'Availability', 'My bookings', 'Meeting polls']
+    const personal = shell()
+    expect(lists()).toEqual([['Scheduling', scheduling, ['Booking activity', 'Audit log']]])
+    personal.unmount()
+
+    session.me.organization = { id: 'team', name: 'Research', slug: 'research', personal: false }
+    fakeApi({
+      'GET /api/auth/organization/list': () => json(200, []),
+      'GET /api/auth/organization/get-active-member': () =>
+        json(200, { organizationId: 'team', userId: session.me.user.id, role: 'owner' }),
+    })
+    shell()
+    await screen.findByRole('link', { name: 'Team bookings' })
+    expect(lists()).toEqual([
+      ['Scheduling', scheduling],
+      ['Team', ['Team bookings', 'Booking activity', 'Team members', 'Team settings', 'Audit log']],
+    ])
+  })
 
   it('exposes the current integration in the compact navigation disclosure', async () => {
     mobileViewport()
@@ -345,7 +365,7 @@ describe('the mobile admin navigation', () => {
       }
       await user.pointer({
         keys: '[TouchA]',
-        target: within(screen.getByRole('navigation')).getByRole('heading', { name: 'Team' }),
+        target: within(screen.getByRole('navigation')).getByRole('heading', { name: 'Scheduling' }),
       })
       expect(toggle.getAttribute('aria-expanded')).toBe('false')
       if (name === 'Account menu') expect(panel.hidden).toBe(true)

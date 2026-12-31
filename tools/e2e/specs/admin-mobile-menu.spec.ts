@@ -97,14 +97,36 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await expectAboveToolbar(
       accountMenuPanel(page).getByRole('button', { name: /^(Sign out|退出登录)$/ }),
     )
-    // The account menu opens over the end of the list. A tap beside it uncovers the toggle.
-    await page.getByRole('heading', { name: /^(Team|团队)$/ }).tap()
-    await expect(account).toHaveAttribute('aria-expanded', 'false')
     await toggle.tap()
+    await expect(account).toHaveAttribute('aria-expanded', 'false')
     await expect(links).toHaveCount(4)
     await expectAboveToolbar(links)
   })
 }
+
+test('the open account menu never covers a destination in the drawer', async ({ page, app }) => {
+  for (const height of [844, 667, 480, 256]) {
+    await page.setViewportSize({ width: 390, height })
+    await openAuditPage(page, app, 'team-bookings')
+    await adminMenuButton(page).tap()
+    await accountMenuButton(page).tap()
+    const panel = accountMenuPanel(page)
+    await expect(panel).toBeVisible()
+    const nav = page.getByRole('navigation', { name: 'Main', exact: true })
+    const controls = nav.locator('a:visible, button:visible')
+    // Eleven team destinations and the Integrations toggle.
+    await expect(controls).toHaveCount(12)
+    for (const control of await controls.all()) {
+      await control.scrollIntoViewIfNeeded()
+      const hit = await control.evaluate((element) => {
+        const { left, top, width, height } = element.getBoundingClientRect()
+        return element.contains(document.elementFromPoint(left + width / 2, top + height / 2))
+      })
+      expect(hit, `${await control.textContent()} at ${height}px`).toBe(true)
+    }
+    await expect(panel).toBeVisible()
+  }
+})
 
 test('opening the account menu reveals Sign out and a swipe keeps it open', async ({
   page,
@@ -134,7 +156,7 @@ test('opening the account menu reveals Sign out and a swipe keeps it open', asyn
   expect.soft(bounds.panelClearance).toBeGreaterThanOrEqual(44)
   expect.soft(bounds.signOutClearance).toBeGreaterThanOrEqual(0)
 
-  await swipeOutside(page, panel, 200)
+  await swipeOutside(page, panel, 180)
   await expect(account).toHaveAttribute('aria-expanded', 'true')
   await expect(panel).toBeVisible()
 })

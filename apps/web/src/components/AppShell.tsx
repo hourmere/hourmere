@@ -107,18 +107,32 @@ function ShellNavLink({
   )
 }
 
-/** Destinations under a heading; a group with nothing to show leaves no heading behind. */
-function NavGroup({ heading, items }: { heading: string; items: readonly NavItem[] }) {
+/**
+ * Destinations under a heading; a group with nothing to show leaves no heading behind.
+ * Further items follow a separator, for those that belong under no heading of their own.
+ */
+function NavGroup({
+  heading,
+  items,
+  further = [],
+}: {
+  heading: string
+  items: readonly NavItem[]
+  further?: readonly NavItem[]
+}) {
   const { t } = useI18n()
-  if (items.length === 0) return null
+  const lists = [items, further].filter((list) => list.length > 0)
+  if (lists.length === 0) return null
   return (
     <div className="nav-group">
       <h2 className="nav-heading">{heading}</h2>
-      <ul>
-        {items.map(({ to, label }) => (
-          <ShellNavLink key={to} to={to} label={t(label)} />
-        ))}
-      </ul>
+      {lists.map((list) => (
+        <ul key={list[0]?.to}>
+          {list.map(({ to, label }) => (
+            <ShellNavLink key={to} to={to} label={t(label)} />
+          ))}
+        </ul>
+      ))}
     </div>
   )
 }
@@ -461,8 +475,15 @@ function Shell() {
             hidden={compact && !navigationOpen}
           >
             <nav className="sidenav" aria-label={t('Main')}>
-              <NavGroup heading={t('navigation.scheduling')} items={visible(SCHEDULING_NAV)} />
-              <NavGroup heading={t('Team')} items={visible(TEAM_NAV)} />
+              {/* A personal space has no team, so what it shares with teams joins the first group. */}
+              <NavGroup
+                heading={t('navigation.scheduling')}
+                items={visible(SCHEDULING_NAV)}
+                further={me.organization.personal ? visible(TEAM_NAV) : []}
+              />
+              {!me.organization.personal && (
+                <NavGroup heading={t('Team')} items={visible(TEAM_NAV)} />
+              )}
               <IntegrationNav
                 pathname={pathname}
                 compact={compact}

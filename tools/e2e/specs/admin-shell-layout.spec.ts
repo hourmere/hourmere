@@ -267,21 +267,22 @@ test('phones have one top bar and wider windows only a sidebar', async ({ page, 
 test('every destination is listed for each space and role', async ({ page, app }) => {
   const personal = [
     ['event-types', 'availability', 'bookings', 'meeting-polls', 'routing-forms', 'workflows'],
-    ['analytics', 'audit-log'],
     ['calendars', 'conferences', 'api-keys', 'connected-apps'],
   ]
+  // A personal space has no Team heading: these follow a separator in the first group.
+  const shared = ['analytics', 'audit-log']
   const owner = [
     personal[0],
     ['team/bookings', 'analytics', 'team/members', 'team/settings', 'audit-log'],
-    personal[2],
+    personal[1],
   ]
   const member = [
     ['event-types', 'availability', 'bookings'],
     ['analytics', 'team/members', 'team/settings'],
-    personal[2],
+    personal[1],
   ]
   for (const [space, groups] of [
-    ['personal', personal],
+    ['personal', [[...(personal[0] ?? []), ...shared], personal[1]]],
     ['owner', owner],
     ['member', member],
   ] as const) {
@@ -310,6 +311,15 @@ test('every destination is listed for each space and role', async ({ page, app }
           { message: `${space} at ${width}px` },
         )
         .toEqual(groups.map((group) => group?.map((path) => `/app/${path}`)))
+      await expect(nav.getByRole('heading', { name: 'Team', exact: true })).toHaveCount(
+        space === 'personal' ? 0 : 1,
+      )
+      const separated = nav.locator('.nav-group ul + ul')
+      await expect(separated).toHaveCount(space === 'personal' ? 1 : 0)
+      if (space === 'personal') {
+        await expect(separated.getByRole('link')).toHaveCount(shared.length)
+        await expect(separated).toHaveCSS('border-top-width', '1px')
+      }
       await accountMenuButton(page).click()
       await accountMenuPanel(page).getByRole('link', { name: 'Personal settings' }).click()
       await expect(page).toHaveURL(/\/app\/settings$/)
