@@ -70,15 +70,16 @@ describe('responsive shell and shared CSS contract', () => {
       const media = blocks(source).filter(({ selector }) => selector.startsWith('@media'))
       for (const { selector } of media) {
         if (!/\bwidth\b/i.test(selector)) continue
-        expect(selector, path).toMatch(/\(min-width:\s*(480|640|960|1280|1600)px\)/)
+        expect(selector, path).toMatch(/\(min-width:\s*(480|640|760|960|1280|1600)px\)/)
         expect(selector, path).not.toMatch(/max-width|\bwidth\s*[<>=]|[<>=]\s*width\b/i)
         expect(
-          selector.replace(/\(min-width:\s*(480|640|960|1280|1600)px\)/g, ''),
+          selector.replace(/\(min-width:\s*(480|640|760|960|1280|1600)px\)/g, ''),
           path,
         ).not.toMatch(/\bwidth\b/i)
         const widths = [...selector.matchAll(/\bmin-width:\s*([^)]*)\)/gi)]
         expect(widths.length, `${path}: ${selector}`).toBeGreaterThan(0)
-        for (const width of widths) expect(width[1], path).toMatch(/^(480|640|960|1280|1600)px$/)
+        for (const width of widths)
+          expect(width[1], path).toMatch(/^(480|640|760|960|1280|1600)px$/)
       }
     }
     // Component container queries retain their own content-driven thresholds.
@@ -98,78 +99,75 @@ describe('responsive shell and shared CSS contract', () => {
     )
   })
 
-  it('defines centered shell, list and editor container tokens', () => {
+  it('defines centered list and editor container tokens', () => {
     const tokens = rule(':root')
     for (const [token, value] of [
       ['content-narrow', '720px'],
       ['content', '960px'],
       ['content-wide', '1200px'],
-      ['shell-max', '1440px'],
     ]) {
       expect(tokens).toContain(`--${token}: ${value};`)
     }
-    for (const selector of ['.topbar-inner', '.layout']) {
-      expect(rule(selector)).toContain('max-width: var(--shell-max);')
-      expect(rule(selector)).toContain('margin-inline: auto;')
-    }
+    // The sidebar starts at the window's edge, so only the page beside it is centered.
+    expect(rule('.layout')).not.toContain('max-width')
     expect(rule('main')).toContain('margin-inline: auto;')
     expect(rule('.main-content')).toContain('max-width: var(--content);')
     expect(rule('.main-content-wide')).toContain('max-width: var(--content-wide);')
   })
 
-  it('keeps the topbar in flow above the compact navigation row and in short windows', () => {
-    expect(rule('.topbar')).toContain('position: static;')
-    expect(rule('.topbar', '@media (min-width: 960px)')).toContain('position: sticky;')
-    expect(rule('.topbar', '@media (max-height: 500px)')).toContain('position: static;')
+  it('keeps one sticky top bar on phones and none beside the sidebar', () => {
+    const wide = '@media (min-width: 760px)'
+    expect(rule(':root')).toContain('--topbar-height: 52px;')
+    expect(rule(':root', wide)).toContain('--topbar-height: 0px;')
+    expect(rule('.sidebar')).toContain('position: sticky;')
+    expect(
+      rule('.sidebar[data-compact="true"][data-open="false"]', '@media (max-height: 500px)'),
+    ).toContain('position: static;')
     expect(rule('html')).not.toContain('scroll-padding-top:')
-    expect(rule('html:has(:is(.app, .shell) > .topbar)')).toContain(
+    expect(rule('html:has(:is(.app, .shell) .topbar)')).toContain(
       'scroll-padding-top: calc(var(--topbar-height) + 1px + var(--space-2));',
     )
-    expect(rule('.topbar-inner')).toContain('display: flex;')
-    expect(rule('.topbar-inner')).not.toContain('flex-wrap: wrap;')
-    expect(rule('.topbar .logo-word')).toContain('display: none;')
-    expect(rule('.topbar .logo-word', '@media (min-width: 480px)')).toContain('display: inline;')
+    expect(rule('.topbar')).toContain('display: flex;')
+    expect(rule('.topbar')).toContain('block-size: var(--topbar-height);')
+    expect(rule('.topbar')).not.toContain('flex-wrap: wrap;')
+    expect(rule('.topbar-title')).toContain('text-overflow: ellipsis;')
     expect(rule('.language-picker')).toContain('white-space: nowrap;')
     expect(rule('.card-header .language-picker > span')).toContain('clip-path: inset(50%);')
   })
 
-  it('bounds the desktop sidebar so navigation can scroll above its account control', () => {
-    const desktop = '@media (min-width: 960px)'
-    expect(rule('.layout')).toContain('grid-template-columns: minmax(0, 1fr);')
-    expect(rule('.layout', desktop)).toContain(
+  it('bounds the sidebar and drawer so navigation can scroll above the account entry', () => {
+    const wide = '@media (min-width: 760px)'
+    const dynamic = '@supports (height: 100dvh)'
+    const dynamicRule = (selector: string, parents: string[]) =>
+      parsed.find(
+        (block) =>
+          block.selector === selector &&
+          block.parents.length === parents.length &&
+          parents.every((parent) => block.parents.includes(parent)),
+      )?.body
+    expect(rule('.layout', wide)).toContain(
       'grid-template-columns: var(--sidebar-width) minmax(0, 1fr);',
     )
-    expect(rule('.sidebar-inner:not([hidden])', desktop)).toContain('position: sticky;')
-    expect(rule('.sidebar-inner:not([hidden])', desktop)).toContain(
-      'inset-block-start: var(--sidebar-top);',
+    expect(rule('.sidebar', wide)).toContain('flex-direction: column;')
+    expect(dynamicRule('.sidebar', [wide, dynamic])).toContain('block-size: 100dvh;')
+    expect(dynamicRule('.sidebar-inner:not([hidden])', [dynamic])).toContain(
+      'block-size: calc(100dvh - var(--topbar-height));',
     )
-    expect(rule('.sidebar-inner:not([hidden])', desktop)).toContain('flex-direction: column;')
-    expect(
-      blocks(styles).find(
-        ({ selector, parents }) =>
-          selector === '.sidebar-inner:not([hidden])' &&
-          parents.includes(desktop) &&
-          parents.includes('@supports (height: 100dvh)'),
-      )?.body,
-    ).toContain('block-size: calc(100dvh - var(--sidebar-top));')
-    expect(rule('.sidenav', desktop)).toContain('flex: 1;')
-    expect(rule('.sidenav', desktop)).toContain('overflow-y: auto;')
+    expect(rule('.sidebar-inner:not([hidden])')).toContain('flex-direction: column;')
+    expect(rule('.sidebar-inner:not([hidden])', wide)).toContain('min-block-size: 0;')
+    expect(rule('.sidenav')).toContain('flex: 1;')
+    expect(rule('.sidenav')).toContain('overflow-y: auto;')
+    expect(rule('.sidenav::after')).toContain('position: sticky;')
     expect(rule('.account-menu')).toContain('flex: none;')
-    expect(rule('.account-panel', desktop)).toContain(
-      'inset-block-end: calc(100% + var(--space-1));',
-    )
-    expect(rule('.sidebar-inner:not([hidden])', '@media (max-height: 500px)')).toContain(
-      '--sidebar-top: 0px;',
-    )
+    expect(rule('.account-panel')).toContain('inset-block-end: calc(100% + var(--space-1));')
   })
 
   it('gives compact navigation controls 44px targets independently of the pointer', () => {
-    expect(rule('.navigation-toggle')).toContain('min-inline-size: 44px;')
-    expect(rule('.navigation-toggle,\n.integration-toggle,\n.account-toggle')).toContain(
-      'min-block-size: 44px;',
-    )
+    expect(rule('.topbar .navigation-toggle')).toContain('min-inline-size: 44px;')
+    expect(rule('.topbar .navigation-toggle')).toContain('min-block-size: 44px;')
+    expect(rule('.integration-toggle,\n.account-toggle')).toContain('min-block-size: 44px;')
     const controls = rule(
-      '.sidebar[data-compact="true"] :is(.sidenav a, .account-panel select, .account-panel button)',
+      '.sidebar[data-compact="true"]\n  :is(.sidenav a, .account-panel select, .account-panel :is(a, button))',
     )
     expect(controls).toContain('min-inline-size: 44px;')
     expect(controls).toContain('min-block-size: 44px;')
@@ -190,7 +188,7 @@ describe('responsive shell and shared CSS contract', () => {
   it('gives compact buttons, checkbox labels and small links 44px touch targets', () => {
     const coarse = '@media (pointer: coarse)'
     const controls = rule(
-      'input:not([type="checkbox"]):not([type="radio"]),\n  select,\n  .sidenav a,\n  .tabs a,\n  .topbar .brand,\n  .checkbox,\n  label.choice',
+      'input:not([type="checkbox"]):not([type="radio"]),\n  select,\n  .sidenav a,\n  .account-link,\n  .tabs a,\n  .topbar .brand,\n  .checkbox,\n  label.choice',
       coarse,
     )
     expect(controls).toContain('min-height: 44px;')
@@ -214,11 +212,10 @@ describe('responsive shell and shared CSS contract', () => {
     expect(bookingLinks).not.toMatch(/display:\s*(inline-)?flex/)
   })
 
-  it('uses small viewport heights and keeps the centered and public fallbacks', () => {
+  it('keeps viewport height fallbacks for the sidebar, the centered and public fallbacks', () => {
     expect(rule('.centered')).toContain('min-height: 100vh;')
     expect(rule('.centered', '@supports (height: 100svh)')).toContain('min-height: 100svh;')
-    const sidebar = rule('.sidebar-inner:not([hidden])', '@media (min-width: 960px)')
-    expect(sidebar).toContain('block-size: calc(100svh - var(--sidebar-top));')
+    expect(rule('.sidebar', '@media (min-width: 760px)')).toContain('block-size: 100vh;')
     const publicSheet = sheets.find(({ path }) => path === 'public/public.css')?.source ?? ''
     const publicRules = blocks(publicSheet)
     expect(publicRules.find(({ selector }) => selector === '.public')?.body).toContain(

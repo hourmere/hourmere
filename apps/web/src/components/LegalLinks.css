@@ -13,6 +13,6 @@
   text-underline-offset: 0.15em;
 }
 
-.shell > .legal-links {
+.layout-content > .legal-links {
   padding: 0 var(--space-4) var(--space-4);
 }

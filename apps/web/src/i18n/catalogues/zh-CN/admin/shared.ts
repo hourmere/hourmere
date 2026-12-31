@@ -149,4 +149,7 @@ export const shared = {
   'Running your own server? See how to turn this on.': '自建部署？查看启用方法。',
   'The language of emails you receive and team invitations you send. Pages and emails for visitors use each visitor’s own language. Set the interface language separately in the account menu at the bottom left.':
     '你收到的邮件、以及你发出的团队邀请所用的语言。访客看到的页面和邮件跟随访客自己的语言。界面语言在左下角账户菜单里另外设置。',
+  // Navigation groups
+  'navigation.scheduling': '预约',
+  'My bookings': '我的预约',
 } as const

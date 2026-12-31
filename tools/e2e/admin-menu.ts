@@ -14,3 +14,10 @@ export async function openAdminNavigation(page: Page) {
   }
   return false
 }
+
+/** The phone's drawer blocks the page, so close it before going back to the page's controls. */
+export async function closeAdminNavigation(page: Page) {
+  const trigger = adminMenuButton(page)
+  if ((await trigger.isVisible()) && (await trigger.getAttribute('aria-expanded')) === 'true')
+    await trigger.click()
+}

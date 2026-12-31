@@ -27,6 +27,7 @@ for (const [locale, theme] of [
     const account = accountMenuButton(page)
     const panel = accountMenuPanel(page)
     const language = panel.getByRole('combobox', { name: zh ? '界面语言' : 'Interface language' })
+    const settings = panel.getByRole('link', { name: zh ? '个人设置' : 'Personal settings' })
     const signOut = panel.getByRole('button', { name: zh ? '退出登录' : 'Sign out' })
 
     await expect(page.getByRole('banner').getByRole('combobox')).toHaveCount(0)
@@ -37,13 +38,16 @@ for (const [locale, theme] of [
     await expect(account).toHaveAttribute('aria-expanded', 'true')
     await expect(panel.getByText('synthetic-host@hourmere.invalid', { exact: true })).toBeVisible()
     await page.keyboard.press('Tab')
+    await expect(settings).toBeFocused()
+    expect((await page.evaluate(focusedMeasurement)).finding).toBeUndefined()
+    await page.keyboard.press('Tab')
     await expect(language).toBeFocused()
     expect((await page.evaluate(focusedMeasurement)).finding).toBeUndefined()
     await page.keyboard.press('Tab')
     await expect(signOut).toBeFocused()
     expect((await page.evaluate(focusedMeasurement)).finding).toBeUndefined()
     if (mobile) {
-      for (const control of [account, language, signOut, toggle]) {
+      for (const control of [account, settings, language, signOut, toggle]) {
         const bounds = await control.boundingBox()
         expect(bounds?.width).toBeGreaterThanOrEqual(44)
         expect(bounds?.height).toBeGreaterThanOrEqual(44)

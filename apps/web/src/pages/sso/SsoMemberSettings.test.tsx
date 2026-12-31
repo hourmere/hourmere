@@ -540,7 +540,7 @@ describe('Member SSO settings', () => {
       })
       expect(screen.queryByRole('heading', { name: memberHeading })).toBeNull()
       await instance.answer(json(200, { ssoOidcEnabled: enabled, ssoSamlEnabled: false }))
-      expect(screen.getByRole('link', { name: 'Personal settings' })).toBeDefined()
+      expect(screen.getByRole('button', { name: /^Account menu/ })).toBeDefined()
       expect(screen.queryByRole('heading', { name: memberHeading })).toBeNull()
       expect(screen.getByTestId('current-hash').textContent).toBe('')
       expect(requests.calls.filter(({ path }) => path.includes('/sso/'))).toEqual([])

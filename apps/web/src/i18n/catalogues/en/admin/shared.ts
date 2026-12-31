@@ -155,4 +155,7 @@ export const shared = {
     'Running your own server? See how to turn this on.',
   'The language of emails you receive and team invitations you send. Pages and emails for visitors use each visitor’s own language. Set the interface language separately in the account menu at the bottom left.':
     'The language of emails you receive and team invitations you send. Pages and emails for visitors use each visitor’s own language. Set the interface language separately in the account menu at the bottom left.',
+  // Navigation groups
+  'navigation.scheduling': 'Scheduling',
+  'My bookings': 'My bookings',
 } as const

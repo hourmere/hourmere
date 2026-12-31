@@ -135,7 +135,7 @@ retention and survives form archive and booking reschedule. Routing adds no answ
 email, calendar copies, webhooks or analytics. Mapped booking responses follow the
 usual rules for booking data.
 
-Personal owners can open **Bookings**, expand **Export bookings as CSV** and select
+Personal owners can open **My bookings**, expand **Export bookings as CSV** and select
 **Include routing form answers**. The option starts unchecked and is available only
 while routing is enabled. It adds saved form and rule details plus a `routing_answers`
 JSON column. Team booking exports and team administrator booking views omit routing

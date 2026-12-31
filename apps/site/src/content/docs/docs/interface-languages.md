@@ -7,8 +7,8 @@ Public booking, cancellation and rescheduling pages, embedded widgets and notifi
 emails are available in English, Simplified Chinese, German, French, Spanish and Brazilian
 Portuguese. The general account and sign-in interfaces remain available in English and
 Simplified Chinese. Open the **Account menu** to choose the interface language. The account
-button is at the bottom of the sidebar on wide screens and below the navigation tabs on
-narrow screens.
+button shows your email at the bottom of the sidebar. On a phone, open the **Navigation menu**
+at the top left to find it.
 The language control is also available on sign-in and standalone public booking pages.
 
 The [Booking activity report](/docs/analytics) offers all six languages. Choose its language

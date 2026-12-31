@@ -166,7 +166,7 @@ describe('team bookings access and context', () => {
       expect(
         navigation.getByRole('link', { name: 'Team bookings' }).getAttribute('aria-current'),
       ).toBe('page')
-      expect(navigation.getByRole('link', { name: 'Bookings' }).getAttribute('href')).toBe(
+      expect(navigation.getByRole('link', { name: 'My bookings' }).getAttribute('href')).toBe(
         '/app/bookings',
       )
       expect(api.to(LIST)).toHaveLength(1)
@@ -185,7 +185,7 @@ describe('team bookings access and context', () => {
     renderApp(PAGE)
     await screen.findByRole('heading', { name: 'Team bookings are not available in this space.' })
     expect(screen.queryByRole('link', { name: 'Team bookings' })).toBeNull()
-    expect(screen.getByRole('link', { name: 'Bookings' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'My bookings' }).getAttribute('href')).toBe(
       '/app/bookings',
     )
     expect(screen.queryByRole('table')).toBeNull()
@@ -732,7 +732,7 @@ describe('team booking cancellation', () => {
     await screen.findAllByRole('button', { name: 'Reload' })
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: 'Close details' }))
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     await screen.findByRole('heading', { name: 'Bookings', level: 1 })
     await user.click(screen.getAllByRole('link', { name: 'Team bookings' })[0] as HTMLAnchorElement)
     await screen.findByRole('heading', { name: 'Team bookings', level: 1 })

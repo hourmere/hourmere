@@ -1,7 +1,8 @@
 import { useId } from 'react'
+import { matchPath, NavLink, useLocation } from 'react-router'
 import { LanguageSwitcher, useI18n } from '../i18n/runtime.tsx'
+import { PATHS } from '../paths.ts'
 import type { Me } from '../session.tsx'
-import { ShellIcon } from './ShellIcon.tsx'
 import { useShellDisclosure } from './use-shell-disclosure.ts'
 
 export function AccountMenu({
@@ -19,7 +20,9 @@ export function AccountMenu({
 }) {
   const { t } = useI18n()
   const menu = useShellDisclosure({ compact, navigationOpen })
-  const buttonId = useId()
+  const labelId = useId()
+  const { pathname } = useLocation()
+  const inSettings = matchPath({ path: PATHS.settings, end: false }, pathname) !== null
 
   const initials = (user.name.trim() || user.email)
     .split(/\s+/)
@@ -30,22 +33,32 @@ export function AccountMenu({
 
   return (
     <div className="account-menu" {...menu.containerProps}>
-      <button type="button" className="account-toggle" id={buttonId} {...menu.triggerProps}>
+      <button
+        type="button"
+        className="account-toggle"
+        aria-current={inSettings && !menu.open ? 'location' : undefined}
+        {...menu.triggerProps}
+      >
         <span className="account-initials" aria-hidden="true" data-l10n-value="name">
           {initials}
         </span>
-        <span className="account-label">{t('Account menu')}</span>
-        <ShellIcon name="chevron" />
+        <span className="visually-hidden" id={labelId}>
+          {t('Account menu')}
+        </span>{' '}
+        <span className="account-label">{user.email}</span>
       </button>
       <section
         {...menu.panelProps}
         className="account-panel"
-        aria-labelledby={buttonId}
+        aria-labelledby={labelId}
         hidden={!menu.open}
       >
         <p className="account-email" title={user.email}>
           {user.email}
         </p>
+        <NavLink to={PATHS.settings} className="account-link" onClick={menu.closeAndRestoreFocus}>
+          {t('Personal settings')}
+        </NavLink>
         <LanguageSwitcher />
         <button
           type="button"

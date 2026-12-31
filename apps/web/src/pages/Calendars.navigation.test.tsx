@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router'
 import { expect, it, vi } from 'vitest'
 import { App } from '../App.tsx'
 import { goTo } from '../browser.ts'
+import { openPersonalSettings } from '../test/account-menu.ts'
 import { fakeApi, json, signedIn } from '../test/fake-api.tsx'
 
 vi.mock('../browser.ts', () => ({ goTo: vi.fn() }))
@@ -98,7 +99,7 @@ it.each([
         ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
         await user.click(button)
       }
-      await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+      await openPersonalSettings(user)
       expect(window.location.pathname).toBe('/app/settings')
       // This is the important case: the old page has not unmounted yet.
       expect(screen.getByRole('heading', { name: 'Calendars', level: 1 })).toBeDefined()

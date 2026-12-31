@@ -69,7 +69,7 @@ function mobileViewport(reducedMotion = false) {
   const desktopQuery = Object.assign(new EventTarget(), { matches: false })
   vi.stubGlobal('matchMedia', (query: string) => {
     if (query === '(prefers-reduced-motion: reduce)') return { matches: reducedMotion }
-    if (query !== '(min-width: 960px)') throw new Error(`Unexpected media query: ${query}`)
+    if (query !== '(min-width: 760px)') throw new Error(`Unexpected media query: ${query}`)
     return desktopQuery
   })
   return {
@@ -83,7 +83,8 @@ function mobileViewport(reducedMotion = false) {
 }
 
 function mobileMenu(label = 'Navigation menu') {
-  const toggle = screen.getByRole('button', { name: label })
+  // The account button's name goes on with the email that it shows.
+  const toggle = screen.getByRole('button', { name: new RegExp(`^${label}`) })
   const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
   if (!panel) throw new Error('The toggle must control a panel in the document')
   return { toggle, panel }
@@ -120,27 +121,38 @@ describe('admin shell layout', () => {
   })
 
   it.each([
-    ['en', 'Main', 'Integrations', 'Event types', 'Calendars'],
-    ['zh-CN', '主导航', '集成', '活动类型', '日历'],
+    ['en', 'Main', 'Integrations', 'Calendars', ['Scheduling', 'Integrations'], 'My bookings'],
+    ['zh-CN', '主导航', '集成', '日历', ['预约', '集成'], '我的预约'],
   ] as const)(
-    'keeps everyday links and groups integrations in %s',
-    (language, main, integrations, eventTypes, calendars) => {
+    'groups the destinations of a personal space in %s',
+    (language, main, integrations, calendars, headings, bookings) => {
       chooseLanguage(language)
       shell('/app/calendars')
       const nav = screen.getByRole('navigation', { name: main })
       const group = within(nav).getByRole('region', { name: integrations })
-      expect(within(nav).getByRole('link', { name: eventTypes })).toBeDefined()
+      expect(
+        within(nav)
+          .getAllByRole('heading')
+          .map((heading) => heading.textContent),
+      ).toEqual(headings)
       expect(
         within(nav)
           .getAllByRole('link')
           .map((link) => link.getAttribute('href')),
-      ).toEqual(
-        expect.arrayContaining([
-          '/app/event-types',
-          '/app/availability',
-          '/app/bookings',
-          '/app/analytics',
-        ]),
+      ).toEqual([
+        '/app/event-types',
+        '/app/availability',
+        '/app/bookings',
+        '/app/meeting-polls',
+        '/app/analytics',
+        '/app/audit-log',
+        '/app/calendars',
+        '/app/conferences',
+        '/app/api-keys',
+        '/app/connected-apps',
+      ])
+      expect(within(nav).getByRole('link', { name: bookings }).getAttribute('href')).toBe(
+        '/app/bookings',
       )
       expect(
         within(group).getByRole('link', { name: calendars }).getAttribute('aria-current'),
@@ -149,12 +161,36 @@ describe('admin shell layout', () => {
         within(group)
           .getAllByRole('link')
           .map((link) => link.getAttribute('href')),
-      ).toEqual(['/app/conferences', '/app/calendars', '/app/api-keys', '/app/connected-apps'])
-      for (const link of within(nav).getAllByRole('link')) {
-        expect(link.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
-      }
+      ).toEqual(['/app/calendars', '/app/conferences', '/app/api-keys', '/app/connected-apps'])
     },
   )
+
+  it('separates shared pages in a personal space and heads them with Team in a team space', async () => {
+    const lists = () =>
+      [...document.querySelectorAll('.nav-group:not(.integration-nav)')].map((group) => [
+        group.querySelector('h2')?.textContent,
+        ...[...group.querySelectorAll('ul')].map((list) =>
+          [...list.querySelectorAll('a')].map((link) => link.textContent),
+        ),
+      ])
+    const scheduling = ['Event types', 'Availability', 'My bookings', 'Meeting polls']
+    const personal = shell()
+    expect(lists()).toEqual([['Scheduling', scheduling, ['Booking activity', 'Audit log']]])
+    personal.unmount()
+
+    session.me.organization = { id: 'team', name: 'Research', slug: 'research', personal: false }
+    fakeApi({
+      'GET /api/auth/organization/list': () => json(200, []),
+      'GET /api/auth/organization/get-active-member': () =>
+        json(200, { organizationId: 'team', userId: session.me.user.id, role: 'owner' }),
+    })
+    shell()
+    await screen.findByRole('link', { name: 'Team bookings' })
+    expect(lists()).toEqual([
+      ['Scheduling', scheduling],
+      ['Team', ['Team bookings', 'Booking activity', 'Team members', 'Team settings', 'Audit log']],
+    ])
+  })
 
   it('exposes the current integration in the compact navigation disclosure', async () => {
     mobileViewport()
@@ -182,9 +218,7 @@ describe('admin shell layout', () => {
       'page',
     )
     await user.tab()
-    expect(document.activeElement).toBe(
-      within(links).getByRole('link', { name: 'Conference accounts' }),
-    )
+    expect(document.activeElement).toBe(within(links).getByRole('link', { name: 'Calendars' }))
     await user.keyboard('{Escape}')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(trigger.getAttribute('aria-current')).toBe('location')
@@ -197,21 +231,23 @@ describe('admin shell layout', () => {
   })
 
   it.each([
-    ['en', 'Account menu', 'Hourmere home', 'Switch space', 'Interface language', 'Sign out'],
-    ['zh-CN', '账户菜单', 'Hourmere 主页', '切换空间', '界面语言', '退出登录'],
+    ['en', 'Account menu', 'Personal settings', 'Switch space', 'Interface language', 'Sign out'],
+    ['zh-CN', '账户菜单', '个人设置', '切换空间', '界面语言', '退出登录'],
   ] as const)(
     'opens the %s account menu by keyboard and restores focus on Escape',
-    async (language, account, home, switchSpace, languagePicker, signOut) => {
+    async (language, account, settings, switchSpace, languagePicker, signOut) => {
       chooseLanguage(language)
       const user = userEvent.setup()
       shell()
       const header = within(screen.getByRole('banner'))
-      expect(header.getByRole('link', { name: home })).toBeDefined()
       expect(header.getByRole('button', { name: new RegExp(`^${switchSpace}`) })).toBeDefined()
       expect(header.queryByRole('combobox')).toBeNull()
       expect(header.queryByRole('button', { name: signOut })).toBeNull()
       expect(header.queryByText(session.me.user.email)).toBeNull()
-      const trigger = screen.getByRole('button', { name: account })
+      const trigger = screen.getByRole('button', {
+        name: `${account} ${session.me.user.email}`,
+      })
+      expect(screen.queryByRole('link', { name: settings })).toBeNull()
       expect(within(trigger).getByText('A').getAttribute('aria-hidden')).toBe('true')
       expect(trigger.getAttribute('aria-expanded')).toBe('false')
       expect(screen.queryByRole('combobox', { name: languagePicker })).toBeNull()
@@ -224,6 +260,10 @@ describe('admin shell layout', () => {
       const email = within(panel).getByText(session.me.user.email)
       expect(email.title).toBe(session.me.user.email)
       const select = within(panel).getByRole('combobox', { name: languagePicker })
+      await user.tab()
+      const link = within(panel).getByRole('link', { name: settings })
+      expect(link.getAttribute('href')).toBe('/app/settings')
+      expect(document.activeElement).toBe(link)
       await user.tab()
       expect(document.activeElement).toBe(select)
       await user.tab()
@@ -238,7 +278,7 @@ describe('admin shell layout', () => {
   it('closes the account menu when clicked again or on pointer and focus outside', async () => {
     const user = userEvent.setup()
     shell()
-    const trigger = screen.getByRole('button', { name: 'Account menu' })
+    const trigger = screen.getByRole('button', { name: /^Account menu/ })
     await user.click(trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
     await user.click(trigger)
@@ -250,7 +290,7 @@ describe('admin shell layout', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
 
     await user.click(trigger)
-    const link = within(screen.getByRole('navigation')).getByRole('link', { name: 'Bookings' })
+    const link = within(screen.getByRole('navigation')).getByRole('link', { name: 'My bookings' })
     fireEvent.focusIn(link)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
   })
@@ -307,12 +347,13 @@ describe('the mobile admin navigation', () => {
   })
 
   it.each(['Account menu', 'Integrations'])(
-    'keeps %s open across swipes but dismisses it on an outside tap',
+    'keeps %s open across swipes but dismisses it on a tap elsewhere in the drawer',
     async (name) => {
       mobileViewport()
       const user = userEvent.setup()
       shell()
-      await user.click(mobileMenu().toggle)
+      const navigation = mobileMenu()
+      await user.click(navigation.toggle)
       const { toggle, panel } = mobileMenu(name)
       await user.click(toggle)
       for (const target of [screen.getByRole('navigation'), screen.getByRole('main')]) {
@@ -322,9 +363,13 @@ describe('the mobile admin navigation', () => {
         expect(toggle.getAttribute('aria-expanded')).toBe('true')
         expect(panel.hidden).toBe(false)
       }
-      await user.pointer({ keys: '[TouchA]', target: screen.getByRole('heading') })
+      await user.pointer({
+        keys: '[TouchA]',
+        target: within(screen.getByRole('navigation')).getByRole('heading', { name: 'Scheduling' }),
+      })
       expect(toggle.getAttribute('aria-expanded')).toBe('false')
       if (name === 'Account menu') expect(panel.hidden).toBe(true)
+      expect(navigation.panel.hidden).toBe(false)
     },
   )
 
@@ -362,7 +407,9 @@ describe('the mobile admin navigation', () => {
     toggle.focus()
     await user.keyboard('{Enter}')
     await user.tab()
-    expect(document.activeElement).toBe(within(panel).getByRole('combobox'))
+    expect(document.activeElement).toBe(
+      within(panel).getByRole('link', { name: 'Personal settings' }),
+    )
     await user.keyboard('{Escape}')
     expect(panel.hidden).toBe(true)
     expect(document.activeElement).toBe(toggle)
@@ -385,8 +432,7 @@ describe('the mobile admin navigation', () => {
     shell()
     await user.click(mobileMenu().toggle)
     await user.click(mobileMenu('Account menu').toggle)
-    await user.tab()
-    expect(document.activeElement).toBe(screen.getByRole('combobox'))
+    screen.getByRole('combobox').focus()
     viewport.setDesktop(true)
     const { toggle, panel } = mobileMenu('Account menu')
     expect(panel.hidden).toBe(true)
@@ -473,33 +519,91 @@ describe('the mobile admin navigation', () => {
     expect(document.activeElement).toBe(toggle)
   })
 
-  it('keeps the surrounding page in the keyboard order while expanded', async () => {
+  it('keeps focus in the drawer and the rest of the page inert while it is open', async () => {
     mobileViewport()
     const user = userEvent.setup()
-    const activate = vi.fn()
-    shell(
-      '/app/event-types',
-      <button type="button" onClick={activate}>
-        Page action
-      </button>,
-    )
-    const bodyOverflow = document.body.style.overflow
-    const rootOverflow = document.documentElement.style.overflow
-    const { toggle } = mobileMenu()
+    shell()
+    const main = screen.getByRole('main')
+    const space = screen.getByRole('button', { name: /^Switch space/ })
+    const { toggle, panel } = mobileMenu()
+    expect(main.closest('[inert]')).toBeNull()
     await user.click(toggle)
-    await user.tab()
-    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Availability' }))
+    for (const outside of [main, space, screen.getByRole('link', { name: 'Skip to content' })])
+      expect(outside.closest('[inert]')).not.toBeNull()
+    expect(toggle.closest('[inert]')).toBeNull()
+    expect(panel.closest('[inert]')).toBeNull()
 
-    screen.getByRole('button', { name: 'Account menu' }).focus()
+    const account = screen.getByRole('button', { name: /^Account menu/ })
+    account.focus()
     await user.tab()
-    const action = screen.getByRole('button', { name: 'Page action' })
-    expect(document.activeElement).toBe(action)
-    expect(action.closest('[inert]')).toBeNull()
+    expect(document.activeElement).toBe(toggle)
+    await user.tab({ shift: true })
+    expect(document.activeElement).toBe(account)
     await user.keyboard('{Enter}')
-    expect(activate).toHaveBeenCalledOnce()
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(document.body.style.overflow).toBe(bodyOverflow)
-    expect(document.documentElement.style.overflow).toBe(rootOverflow)
+    screen.getByRole('button', { name: 'Sign out' }).focus()
+    await user.tab()
+    expect(document.activeElement).toBe(toggle)
+    expect(account.getAttribute('aria-expanded')).toBe('false')
+
+    await user.keyboard('{Escape}')
+    expect(panel.hidden).toBe(true)
+    expect(main.closest('[inert]')).toBeNull()
+    expect(space.closest('[inert]')).toBeNull()
+  })
+
+  it('closes on a tap outside the drawer and returns focus to the toggle', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
+    shell()
+    const { toggle, panel } = mobileMenu()
+    await user.click(toggle)
+    await user.pointer({ keys: '[TouchA]', target: panel.parentElement as HTMLElement })
+    expect(panel.hidden).toBe(true)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(toggle)
+  })
+
+  it('closes the drawer to show why signing out failed', async () => {
+    mobileViewport()
+    session.signOut.mockRejectedValueOnce(new Error('offline'))
+    const user = userEvent.setup()
+    shell()
+    const { toggle, panel } = mobileMenu()
+    await user.click(toggle)
+    await user.click(mobileMenu('Account menu').toggle)
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect((await screen.findByRole('alert')).closest('[inert]')).toBeNull()
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(toggle)
+  })
+
+  it('reaches Personal settings from the drawer and marks it as the current page', async () => {
+    mobileViewport()
+    const user = userEvent.setup()
+    shell()
+    const { toggle, panel } = mobileMenu()
+    await user.click(toggle)
+    await user.click(mobileMenu('Account menu').toggle)
+    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(screen.getByRole('main'))
+    await user.click(toggle)
+    const account = mobileMenu('Account menu').toggle
+    expect(account.getAttribute('aria-current')).toBe('location')
+    await user.click(account)
+    expect(
+      screen.getByRole('link', { name: 'Personal settings' }).getAttribute('aria-current'),
+    ).toBe('page')
+  })
+
+  it('shows the title of the page in the top bar', async () => {
+    mobileViewport()
+    document.title = 'Event types · Hourmere'
+    shell()
+    const banner = within(screen.getByRole('banner'))
+    expect(banner.getByText('Event types').getAttribute('aria-hidden')).toBe('true')
+    document.title = 'Edit event type · Hourmere'
+    expect(await banner.findByText('Edit event type')).toBeDefined()
   })
 
   it('closes after a navigation and focuses the destination main content', async () => {
@@ -508,13 +612,15 @@ describe('the mobile admin navigation', () => {
     shell()
     const { toggle, panel } = mobileMenu()
     await user.click(toggle)
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(panel.hidden).toBe(true)
     expect(document.activeElement).toBe(screen.getByRole('main'))
 
     await user.click(toggle)
-    expect(screen.getByRole('link', { name: 'Bookings' }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('link', { name: 'My bookings' }).getAttribute('aria-current')).toBe(
+      'page',
+    )
   })
 
   it('closes after choosing the current page and returns focus to the toggle', async () => {
@@ -535,7 +641,7 @@ describe('the mobile admin navigation', () => {
     shell('/app/event-types', <UnsavedPage />)
     const { toggle, panel } = mobileMenu()
     await user.click(toggle)
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     expect(confirm).toHaveBeenCalledOnce()
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(panel.hidden).toBe(false)

@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { EventType } from '../../api/resources.ts'
 import { chooseLanguage } from '../../i18n/store.ts'
 import { BookingsPage, EventTypesPage, SettingsPage } from '../../lazy-pages.tsx'
-import { openAccountMenu } from '../../test/account-menu.ts'
+import { openAccountMenu, openPersonalSettings } from '../../test/account-menu.ts'
 import { resolveEventTypeEditor } from '../../test/event-type-editor.ts'
 import {
   emptyAccount,
@@ -1208,7 +1208,7 @@ describe('the unsaved-changes guard', () => {
     await openExisting()
     await user.type(field('Title'), ' (new)')
 
-    const link = screen.getByRole('link', { name: 'Bookings' })
+    const link = screen.getByRole('link', { name: 'My bookings' })
     const click = createEvent.click(link)
     expect(fireEvent(link, click)).toBe(false)
     expect(click.defaultPrevented).toBe(true)
@@ -1222,7 +1222,7 @@ describe('the unsaved-changes guard', () => {
     expect(location()).toBe(`/app/event-types/${EVENT_TYPE_ID}`)
 
     confirm.mockReturnValue(true)
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     expect(await screen.findByRole('heading', { name: 'Bookings', level: 1 })).toBeDefined()
     expect(location()).toBe('/app/bookings')
   })
@@ -1296,7 +1296,7 @@ describe('the unsaved-changes guard', () => {
     expect(document.activeElement).toBe(field('Title'))
     // A click that opens a new tab leaves this page as it is.
     await user.keyboard('{Control>}')
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     await user.keyboard('{/Control}')
     expect(location()).toBe(`/app/event-types/${EVENT_TYPE_ID}`)
     expect(confirm).not.toHaveBeenCalled()
@@ -1317,7 +1317,7 @@ describe('answers that arrive after leaving or editing on', () => {
     expect(screen.getByRole('button', { name: 'Saving…' })).toBeDefined()
 
     // On to Settings (agreeing to leave), and editing there.
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     await user.type(await screen.findByLabelText('Handle'), '-l')
     await create.answer(json(201, eventType()))
 
@@ -1339,7 +1339,7 @@ describe('answers that arrive after leaving or editing on', () => {
         name: 'Delete event type',
       }),
     )
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
     await user.type(await screen.findByLabelText('Handle'), '-l')
     await remove.answer(new Response(null, { status: 204 }))
 
@@ -1412,7 +1412,7 @@ describe('answers that arrive after leaving or editing on', () => {
 
     // Still here with the draft, so leaving still asks.
     confirm.mockReturnValue(false)
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     expect(confirm).toHaveBeenCalledTimes(2)
     expect(location()).toBe(`/app/event-types/${EVENT_TYPE_ID}`)
     expect(field('Title').value).toBe('Intro call (new)')

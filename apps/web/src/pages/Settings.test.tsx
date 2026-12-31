@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '../api/client.ts'
 import { holdTestCatalogue } from '../i18n/catalogues.fixture.ts'
 import { chooseLanguage } from '../i18n/store.ts'
-import { openAccountMenu, selectAdminLanguage } from '../test/account-menu.ts'
+import { openAccountMenu, openPersonalSettings, selectAdminLanguage } from '../test/account-menu.ts'
 import {
   emptyTeamLists,
   fakeApi,
@@ -329,16 +329,16 @@ describe('unsaved profile changes', () => {
     await screen.findByText(/Choose a handle to get booking links/)
     // The suggestions alone are nothing to lose.
     expect(leaving()).toBe(false)
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     await screen.findByText('No upcoming bookings.')
     expect(confirm).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('link', { name: 'Personal settings' }))
+    await openPersonalSettings(user)
 
     await user.clear(await screen.findByLabelText('Handle'))
     await user.type(input('Handle'), 'ada-lovelace')
     expect(screen.getByText('Unsaved changes')).toBeDefined()
     expect(leaving()).toBe(true)
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     expect(confirm).toHaveBeenCalledWith(LEAVE_WITH_UNSAVED_CHANGES)
     await openAccountMenu(user)
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
@@ -357,7 +357,7 @@ describe('unsaved profile changes', () => {
     await user.click(screen.getByRole('button', { name: 'Create profile' }))
     expect((await screen.findByRole('alert')).textContent).toContain('Could not save your profile.')
     expect(leaving()).toBe(true)
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(screen.getByTestId('location').textContent).toBe('/app/settings')
   })
@@ -545,7 +545,7 @@ describe('display name settings', () => {
     await user.type(input('Display name'), ' new')
     await user.click(screen.getByRole('button', { name: 'Save profile' }))
     await screen.findByText('Saved.')
-    await user.click(screen.getByRole('link', { name: 'Bookings' }))
+    await user.click(screen.getByRole('link', { name: 'My bookings' }))
     expect(confirm).toHaveBeenCalledWith(LEAVE_WITH_UNSAVED_CHANGES)
     expect(screen.getByTestId('location').textContent).toBe('/app/settings')
     expect(input('Display name').value).toBe('Ada new')

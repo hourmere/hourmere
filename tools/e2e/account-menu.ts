@@ -2,11 +2,11 @@ import type { Page } from '@playwright/test'
 import { adminMenuButton, openAdminNavigation } from './admin-menu.ts'
 
 export function accountMenuButton(page: Page) {
-  return page.getByRole('button', { name: /^(Account menu|账户菜单)$/ })
+  return page.getByRole('button', { name: /^(Account menu|账户菜单)/ })
 }
 
 export function accountMenuPanel(page: Page) {
-  return page.getByRole('region', { name: /^(Account menu|账户菜单)$/ })
+  return page.getByRole('region', { name: /^(Account menu|账户菜单)/ })
 }
 
 export async function selectAdminLanguage(page: Page, value: 'en' | 'zh-CN') {

@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import { Link, matchPath, NavLink, Outlet, useLocation, useOutletContext } from 'react-router'
 import { errorMessage } from '../api/errors.ts'
@@ -23,46 +24,47 @@ import { JoinedTeamNotice } from './JoinedTeamNotice.tsx'
 import { LegalLinks, useInstance } from './LegalLinks.tsx'
 import { Logo } from './Logo.tsx'
 import { PageSkeleton } from './PageSkeleton.tsx'
-import { ShellIcon, type ShellIconName } from './ShellIcon.tsx'
+import { ShellIcon } from './ShellIcon.tsx'
 import { SpaceSwitcher } from './SpaceSwitcher.tsx'
 import { useShellDisclosure } from './use-shell-disclosure.ts'
 
-const PRIMARY_NAV = [
-  { to: PATHS.eventTypes, label: 'Event types', icon: 'event' },
-  { to: PATHS.availability, label: 'Availability', icon: 'clock' },
-  { to: PATHS.bookings, label: 'Bookings', icon: 'booking' },
-  { to: PATHS.meetingPolls, label: 'Meeting polls', icon: 'poll' },
-  { to: PATHS.workflows, label: 'Workflows', icon: 'workflow' },
-  { to: PATHS.teamBookings, label: 'Team bookings', icon: 'team' },
-  { to: PATHS.analytics, label: 'Booking activity', icon: 'activity' },
-  { to: PATHS.auditLog, label: 'Audit log', icon: 'audit' },
-  { to: PATHS.teamMembers, label: 'Team members', icon: 'team' },
-  { to: PATHS.teamSettings, label: 'Team settings', icon: 'settings' },
-  { to: PATHS.settings, label: 'Personal settings', icon: 'settings' },
+// "Bookings" is "My bookings" here only, to tell it apart from its group and from Team bookings.
+const SCHEDULING_NAV = [
+  { to: PATHS.eventTypes, label: 'Event types' },
+  { to: PATHS.availability, label: 'Availability' },
+  { to: PATHS.bookings, label: 'My bookings' },
+  { to: PATHS.meetingPolls, label: 'Meeting polls' },
+  { to: PATHS.routingForms, label: 'Routing forms' },
+  { to: PATHS.workflows, label: 'Workflows' },
+] as const
+
+const TEAM_NAV = [
+  { to: PATHS.teamBookings, label: 'Team bookings' },
+  { to: PATHS.analytics, label: 'Booking activity' },
+  { to: PATHS.teamMembers, label: 'Team members' },
+  { to: PATHS.teamSettings, label: 'Team settings' },
+  { to: PATHS.auditLog, label: 'Audit log' },
 ] as const
 
 const INTEGRATION_NAV = [
-  { to: PATHS.conferences, label: 'Conference accounts', icon: 'camera' },
-  { to: PATHS.calendars, label: 'Calendars', icon: 'calendar' },
-  { to: PATHS.apiKeys, label: 'API keys', icon: 'key' },
-  { to: PATHS.connectedApps, label: 'Connected apps', icon: 'plug' },
+  { to: PATHS.calendars, label: 'Calendars' },
+  { to: PATHS.conferences, label: 'Conference accounts' },
+  { to: PATHS.apiKeys, label: 'API keys' },
+  { to: PATHS.connectedApps, label: 'Connected apps' },
 ] as const
 
-const ROUTING_FORM_NAV = {
-  to: PATHS.routingForms,
-  label: 'Routing forms',
-  icon: 'routing',
-} as const
+type NavItem = (typeof SCHEDULING_NAV | typeof TEAM_NAV | typeof INTEGRATION_NAV)[number]
 
-const WIDE_PAGES: readonly string[] = [...PRIMARY_NAV, ...INTEGRATION_NAV]
-  .map(({ to }) => to)
-  .filter(
-    (to) =>
-      to !== PATHS.settings &&
-      to !== PATHS.teamSettings &&
-      to !== PATHS.teamMembers &&
-      to !== PATHS.workflows,
-  )
+const WIDE_PAGES: readonly string[] = [
+  PATHS.eventTypes,
+  PATHS.availability,
+  PATHS.bookings,
+  PATHS.meetingPolls,
+  PATHS.teamBookings,
+  PATHS.analytics,
+  PATHS.auditLog,
+  ...INTEGRATION_NAV.map(({ to }) => to),
+]
 
 export type AppShellContext = {
   publicUrl?: string | undefined
@@ -85,26 +87,70 @@ export type AppShellContext = {
   teamOwnershipTransferEnabled: boolean
 }
 
-const DESKTOP_NAVIGATION = '(min-width: 960px)'
+const DESKTOP_NAVIGATION = '(min-width: 760px)'
 
 function ShellNavLink({
   to,
   label,
-  icon,
   onClick,
 }: {
   to: string
   label: string
-  icon: ShellIconName
-  onClick?: () => void
+  onClick?: (() => void) | undefined
 }) {
   return (
     <li>
       <NavLink to={to} onClick={onClick}>
-        <ShellIcon name={icon} />
-        <span>{label}</span>
+        {label}
       </NavLink>
     </li>
+  )
+}
+
+/**
+ * Destinations under a heading; a group with nothing to show leaves no heading behind.
+ * Further items follow a separator, for those that belong under no heading of their own.
+ */
+function NavGroup({
+  heading,
+  items,
+  further = [],
+}: {
+  heading: string
+  items: readonly NavItem[]
+  further?: readonly NavItem[]
+}) {
+  const { t } = useI18n()
+  const lists = [items, further].filter((list) => list.length > 0)
+  if (lists.length === 0) return null
+  return (
+    <div className="nav-group">
+      <h2 className="nav-heading">{heading}</h2>
+      {lists.map((list) => (
+        <ul key={list[0]?.to}>
+          {list.map(({ to, label }) => (
+            <ShellNavLink key={to} to={to} label={t(label)} />
+          ))}
+        </ul>
+      ))}
+    </div>
+  )
+}
+
+function subscribePageTitle(changed: () => void) {
+  const observer = new MutationObserver(changed)
+  observer.observe(document.head, { childList: true, characterData: true, subtree: true })
+  return () => observer.disconnect()
+}
+
+/** The current page's title as the page itself sets it for the browser tab. */
+function PageTitle() {
+  const title = useSyncExternalStore(subscribePageTitle, () => document.title)
+  // The page's own heading names it for assistive technology.
+  return (
+    <span className="topbar-title" aria-hidden="true">
+      {title.replace(/ · Hourmere$/, '')}
+    </span>
   )
 }
 
@@ -122,10 +168,8 @@ function IntegrationNav({
   const current = INTEGRATION_NAV.some(({ to }) => matchPath(to, pathname))
 
   return (
-    <section className="integration-nav" aria-label={t('Integrations')}>
-      <p className="integration-heading" aria-hidden="true">
-        {t('Integrations')}
-      </p>
+    <section className="nav-group integration-nav" aria-label={t('Integrations')}>
+      <h2 className="nav-heading integration-heading">{t('Integrations')}</h2>
       <div {...menu.containerProps}>
         <button
           type="button"
@@ -133,7 +177,6 @@ function IntegrationNav({
           aria-current={current && !menu.open ? 'location' : undefined}
           {...menu.triggerProps}
         >
-          <ShellIcon name="plug" />
           {t('Integrations')}
           <ShellIcon name="chevron" />
         </button>
@@ -141,7 +184,7 @@ function IntegrationNav({
           {INTEGRATION_NAV.map((item) => (
             <ShellNavLink
               key={item.to}
-              {...item}
+              to={item.to}
               label={t(item.label)}
               onClick={menu.open ? menu.closeAndRestoreFocus : undefined}
             />
@@ -152,7 +195,7 @@ function IntegrationNav({
   )
 }
 
-/** The frame around signed-in pages: header, navigation and the page itself. */
+/** The frame around signed-in pages: space switcher, navigation, account and the page itself. */
 export function AppShell() {
   return (
     <TeamManagementProvider>
@@ -214,6 +257,18 @@ function Shell() {
   const showAuditLog =
     teamAccess.status === 'ready' &&
     teamAccess.roles?.some((role) => role === 'owner' || role === 'admin') === true
+  const visible = (items: readonly NavItem[]) =>
+    items.filter(({ to }) => {
+      if (to === PATHS.meetingPolls) return showMeetingPolls
+      if (to === PATHS.routingForms) return showRoutingForms
+      if (to === PATHS.workflows) return showWorkflows
+      if (to === PATHS.teamBookings) return managesTeam
+      if (to === PATHS.teamMembers)
+        return !me.organization.personal && teamAccess.status === 'ready' && !!teamAccess.roles
+      if (to === PATHS.teamSettings) return !me.organization.personal
+      if (to === PATHS.auditLog) return showAuditLog
+      return true
+    })
   const { signOut, notice, setNotice } = useSession()
   const [signOutError, setSignOutError] = useState<UiText | null>(null)
   const [spaceError, setSpaceError] = useState<UiText | null>(null)
@@ -299,12 +354,47 @@ function Shell() {
   }
 
   function handleNavigationKeys(event: KeyboardEvent<HTMLDivElement>) {
-    if (navigationOpen && event.key === 'Escape' && !event.defaultPrevented) {
+    if (!navigationOpen || event.defaultPrevented) return
+    if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
       closeNavigation()
+    } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      // The rest of the page is inert. Wrap between the toggle and the drawer's last control.
+      const controls =
+        navigationPanel.current?.querySelectorAll<HTMLElement>('a[href], button, select')
+      const order = [navigationToggle.current, ...(controls ?? [])].filter(
+        (control) => control && !control.closest('[hidden]'),
+      )
+      const [first, last] = [order[0], order.at(-1)]
+      const focused = document.activeElement
+      if (focused === (event.shiftKey ? first : last)) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first)?.focus()
+      } else if (focused === (event.shiftKey ? order[1] : first)) {
+        // The inert space switcher stands between these two.
+        event.preventDefault()
+        ;(event.shiftKey ? first : order[1])?.focus()
+      }
     }
   }
+
+  // Taps on the backdrop or on the inert page land outside both parts of the drawer.
+  useEffect(() => {
+    if (!navigationOpen) return
+    function closeOutside({ target }: Event) {
+      if (
+        !(target instanceof Node) ||
+        navigationPanel.current?.contains(target) ||
+        navigationToggle.current?.contains(target)
+      )
+        return
+      setNavigationOpen(false)
+      navigationToggle.current?.focus()
+    }
+    document.addEventListener('click', closeOutside)
+    return () => document.removeEventListener('click', closeOutside)
+  }, [navigationOpen])
 
   // A notice belongs to one page: drop it once the person is elsewhere, also when it arrives
   // after they left. (Not on the page starting over in place, which is what it explains.)
@@ -332,58 +422,52 @@ function Shell() {
     try {
       await signOut()
     } catch (err) {
+      // The open drawer would cover the message and keep it from being announced.
+      if (navigationOpen) closeNavigation()
       setSignOutError(msg('Could not sign out. {0}', { '0': errorMessage(err) }))
     }
   }
 
   return (
     <div className="shell" onClickCapture={guardLinks}>
-      <a className="skip-link" href="#main">
+      <a className="skip-link" href="#main" inert={navigationOpen}>
         {t('Skip to content')}
       </a>
-      <header className="topbar">
-        <div className="topbar-inner">
-          <Link to={PATHS.home} className="brand" aria-label={t('Hourmere home')}>
-            <Logo />
-          </Link>
-          {me.principal.kind === 'session' && (
-            <div className="topbar-space">
-              <SpaceSwitcher onError={setSpaceError} />
-            </div>
-          )}
-        </div>
-      </header>
-      {signOutError && (
-        <p className="alert alert-error shell-alert" role="alert">
-          {ui(signOutError)}
-        </p>
-      )}
-      {spaceError && (
-        <div className="alert alert-error shell-alert notice">
-          <p role="alert">{ui(spaceError)}</p>
-          <button type="button" className="button button-small" onClick={() => setSpaceError(null)}>
-            {t('Dismiss')}
-          </button>
-        </div>
-      )}
       <div className="layout">
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape is handled for the focused disclosure controls. */}
-        <div className="sidebar" data-compact={compact} onKeyDown={handleNavigationKeys}>
-          <button
-            type="button"
-            className="navigation-toggle"
-            ref={navigationToggle}
-            hidden={!compact}
-            aria-expanded={navigationOpen}
-            aria-controls={navigationId}
-            onClick={() => {
-              if (navigationOpen) closeNavigation()
-              else setNavigationOpen(true)
-            }}
-          >
-            <ShellIcon name={navigationOpen ? 'close' : 'menu'} />
-            {t('Navigation menu')}
-          </button>
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape and Tab are handled for the drawer's focused controls. */}
+        <div
+          className="sidebar"
+          data-compact={compact}
+          data-open={navigationOpen}
+          onKeyDown={handleNavigationKeys}
+        >
+          <header className="topbar">
+            <button
+              type="button"
+              className="button button-quiet navigation-toggle"
+              ref={navigationToggle}
+              hidden={!compact}
+              aria-label={t('Navigation menu')}
+              aria-expanded={navigationOpen}
+              aria-controls={navigationId}
+              onClick={() => {
+                if (navigationOpen) closeNavigation()
+                else setNavigationOpen(true)
+              }}
+            >
+              <ShellIcon name={navigationOpen ? 'close' : 'menu'} />
+            </button>
+            {compact && <PageTitle />}
+            <div className="topbar-space" inert={navigationOpen}>
+              {me.principal.kind === 'session' ? (
+                <SpaceSwitcher onError={setSpaceError} />
+              ) : (
+                <Link to={PATHS.home} className="brand" aria-label={t('Hourmere home')}>
+                  <Logo />
+                </Link>
+              )}
+            </div>
+          </header>
           <div
             id={navigationId}
             className="sidebar-inner"
@@ -391,26 +475,15 @@ function Shell() {
             hidden={compact && !navigationOpen}
           >
             <nav className="sidenav" aria-label={t('Main')}>
-              <ul className="sidenav-primary">
-                {(showRoutingForms ? [...PRIMARY_NAV, ROUTING_FORM_NAV] : PRIMARY_NAV)
-                  .filter(({ to }) => {
-                    if (to === PATHS.teamBookings) return managesTeam
-                    if (to === PATHS.teamMembers)
-                      return (
-                        !me.organization.personal &&
-                        teamAccess.status === 'ready' &&
-                        !!teamAccess.roles
-                      )
-                    if (to === PATHS.teamSettings) return !me.organization.personal
-                    if (to === PATHS.meetingPolls) return showMeetingPolls
-                    if (to === PATHS.workflows) return showWorkflows
-                    if (to === PATHS.auditLog) return showAuditLog
-                    return true
-                  })
-                  .map((item) => (
-                    <ShellNavLink key={item.to} {...item} label={t(item.label)} />
-                  ))}
-              </ul>
+              {/* A personal space has no team, so what it shares with teams joins the first group. */}
+              <NavGroup
+                heading={t('navigation.scheduling')}
+                items={visible(SCHEDULING_NAV)}
+                further={me.organization.personal ? visible(TEAM_NAV) : []}
+              />
+              {!me.organization.personal && (
+                <NavGroup heading={t('Team')} items={visible(TEAM_NAV)} />
+              )}
               <IntegrationNav
                 pathname={pathname}
                 compact={compact}
@@ -426,77 +499,100 @@ function Shell() {
             />
           </div>
         </div>
-        <main
-          id="main"
-          className={widePage ? 'main-content-wide' : 'main-content'}
-          ref={main}
-          tabIndex={-1}
-        >
-          <JoinedTeamNotice />
-          {canRenewHere && (
-            <div className="alert alert-info">
-              <p>
-                {t(
-                  'Your team permissions changed. Verify your identity to use your current access in this browser.',
-                )}
-              </p>
-              <Link to={`${PATHS.teamMembers}#team-access-renewal-heading`}>
-                {t('Renew team access')}
-              </Link>
-            </div>
+        <div className="layout-content" inert={navigationOpen}>
+          {signOutError && (
+            <p className="alert alert-error shell-alert" role="alert">
+              {ui(signOutError)}
+            </p>
           )}
-          {shownNotice && (
-            <div className="alert alert-info notice">
-              <p role={notice?.path === null ? 'status' : 'alert'}>{ui(shownNotice)}</p>
-              <button type="button" className="button button-small" onClick={() => setNotice(null)}>
+          {spaceError && (
+            <div className="alert alert-error shell-alert notice">
+              <p role="alert">{ui(spaceError)}</p>
+              <button
+                type="button"
+                className="button button-small"
+                onClick={() => setSpaceError(null)}
+              >
                 {t('Dismiss')}
               </button>
             </div>
           )}
-          <Suspense fallback={<PageSkeleton />}>
-            <Outlet
-              context={
-                {
-                  publicUrl: instance.status === 'ready' ? instance.data?.publicUrl : undefined,
-                  workflowsEnabled,
-                  routingFormsEnabled,
-                  ssoOidcEnabled,
-                  ssoSamlEnabled,
-                  ssoStored,
-                  customRolesAvailable:
-                    instance.status === 'ready' && instance.data?.customRolesAvailable === true,
-                  customDomainsEnabled:
-                    instance.status === 'ready' && instance.data?.customDomainsEnabled === true,
-                  customRoleRenewalAvailable:
-                    instance.status === 'ready' &&
-                    instance.data?.customRoleRenewalAvailable === true,
-                  enterpriseDiscoveryReady:
-                    instance.status === 'ready' &&
-                    typeof instance.data?.ssoOidcEnabled === 'boolean' &&
-                    typeof instance.data?.ssoSamlEnabled === 'boolean',
-                  scimResourcesEnabled:
-                    instance.status === 'ready' && instance.data?.scimResourcesEnabled === true,
-                  accountDeletionEnabled:
-                    instance.status === 'loading'
-                      ? undefined
-                      : instance.status === 'ready' &&
-                        instance.data?.accountDeletionEnabled === true,
-                  teamOwnershipTransferEnabled:
-                    instance.status === 'ready' &&
-                    instance.data?.teamOwnershipTransferEnabled === true,
-                  showSsoSettings:
-                    (ssoOidcEnabled === true ||
-                      ssoSamlEnabled === true ||
-                      (ssoStored === true && me.sso !== undefined)) &&
-                    managesTeam &&
-                    me.principal.kind === 'session',
-                } satisfies AppShellContext
-              }
-            />
-          </Suspense>
-        </main>
+          <main
+            id="main"
+            className={widePage ? 'main-content-wide' : 'main-content'}
+            ref={main}
+            tabIndex={-1}
+          >
+            <JoinedTeamNotice />
+            {canRenewHere && (
+              <div className="alert alert-info">
+                <p>
+                  {t(
+                    'Your team permissions changed. Verify your identity to use your current access in this browser.',
+                  )}
+                </p>
+                <Link to={`${PATHS.teamMembers}#team-access-renewal-heading`}>
+                  {t('Renew team access')}
+                </Link>
+              </div>
+            )}
+            {shownNotice && (
+              <div className="alert alert-info notice">
+                <p role={notice?.path === null ? 'status' : 'alert'}>{ui(shownNotice)}</p>
+                <button
+                  type="button"
+                  className="button button-small"
+                  onClick={() => setNotice(null)}
+                >
+                  {t('Dismiss')}
+                </button>
+              </div>
+            )}
+            <Suspense fallback={<PageSkeleton />}>
+              <Outlet
+                context={
+                  {
+                    publicUrl: instance.status === 'ready' ? instance.data?.publicUrl : undefined,
+                    workflowsEnabled,
+                    routingFormsEnabled,
+                    ssoOidcEnabled,
+                    ssoSamlEnabled,
+                    ssoStored,
+                    customRolesAvailable:
+                      instance.status === 'ready' && instance.data?.customRolesAvailable === true,
+                    customDomainsEnabled:
+                      instance.status === 'ready' && instance.data?.customDomainsEnabled === true,
+                    customRoleRenewalAvailable:
+                      instance.status === 'ready' &&
+                      instance.data?.customRoleRenewalAvailable === true,
+                    enterpriseDiscoveryReady:
+                      instance.status === 'ready' &&
+                      typeof instance.data?.ssoOidcEnabled === 'boolean' &&
+                      typeof instance.data?.ssoSamlEnabled === 'boolean',
+                    scimResourcesEnabled:
+                      instance.status === 'ready' && instance.data?.scimResourcesEnabled === true,
+                    accountDeletionEnabled:
+                      instance.status === 'loading'
+                        ? undefined
+                        : instance.status === 'ready' &&
+                          instance.data?.accountDeletionEnabled === true,
+                    teamOwnershipTransferEnabled:
+                      instance.status === 'ready' &&
+                      instance.data?.teamOwnershipTransferEnabled === true,
+                    showSsoSettings:
+                      (ssoOidcEnabled === true ||
+                        ssoSamlEnabled === true ||
+                        (ssoStored === true && me.sso !== undefined)) &&
+                      managesTeam &&
+                      me.principal.kind === 'session',
+                  } satisfies AppShellContext
+                }
+              />
+            </Suspense>
+          </main>
+          {instance.status === 'ready' && <LegalLinks {...instance.data} />}
+        </div>
       </div>
-      {instance.status === 'ready' && <LegalLinks {...instance.data} />}
     </div>
   )
 }

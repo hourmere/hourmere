@@ -121,9 +121,9 @@ page's Chinese font fallbacks. The event Open Graph renderer uses the shared
 cobalt, amber and white in its raster template and keeps its own artwork palette,
 type and geometry. [How event images are rendered](og-images.md)
 
-Shell sizes such as `--topbar-height` (`60px`), `--sidebar-width` (`220px`),
-`--content-narrow` (`720px`), `--content` (`960px`), `--content-wide` (`1200px`)
-and `--shell-max` (`1440px`) belong to web layout. The site's `--maxw` (`70rem`),
+Shell sizes such as `--topbar-height` (`52px`, or `0px` beside the sidebar), `--sidebar-width` (`216px`),
+`--page-gutter` (`16px` or `28px`), `--content-narrow` (`720px`), `--content` (`960px`)
+and `--content-wide` (`1200px`) belong to web layout. The site's `--maxw` (`70rem`),
 widget popup and iframe sizes, and email's `600px` table belong to their own
 layout. Component-only measurements, static image assets, browser theme metadata
 and the standalone offline fallback retain their existing styling contracts.

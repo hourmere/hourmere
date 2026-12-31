@@ -1,7 +1,7 @@
 import { openAuditPage } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 
-const widths = [320, 768, 1280]
+const widths = [768, 1280]
 
 function luminance(color: string) {
   const channels = color.match(/\d+/g)?.map((part) => {
@@ -21,7 +21,7 @@ function contrast(a: string, b: string) {
 
 test.use({ uiAudit: true })
 
-test('loading navigation pills stay visible and contained at narrow and wide widths', async ({
+test('loading navigation pills stay visible in the sidebar and leave phones the top bar only', async ({
   app,
   page,
 }) => {
@@ -39,6 +39,11 @@ test('loading navigation pills stay visible and contained at narrow and wide wid
     // Measure only after the session has mounted, while its request is still held.
     await requested.promise
     const nav = page.locator('.skeleton-nav')
+    await page.setViewportSize({ width: 320, height: 700 })
+    await expect(page.locator('.topbar .brand')).toBeVisible()
+    await expect(nav).toBeHidden()
+    expect((await page.locator('.sidebar').boundingBox())?.height).toBe(52)
+    await page.setViewportSize({ width: 1280, height: 700 })
     await expect(nav.locator('.skeleton').first()).toBeVisible()
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
@@ -71,7 +76,7 @@ test('loading navigation pills stay visible and contained at narrow and wide wid
           }
         })
         const context = `${colorScheme} at ${width}px`
-        expect(geometry.direction, context).toBe(width < 960 ? 'row' : 'column')
+        expect(geometry.direction, context).toBe('column')
         expect(geometry.visible, context).toBeGreaterThanOrEqual(2)
         expect(geometry.overflows, context).toBe(false)
         expect(geometry.borderWidth, context).toBeGreaterThan(0)

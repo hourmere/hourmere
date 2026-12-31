@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test'
 import { accountMenuButton, accountMenuPanel } from '../account-menu.ts'
+import { openAdminNavigation } from '../admin-menu.ts'
 import {
   acceptFixtureInvitation,
   button,
@@ -331,6 +332,7 @@ test.describe('JIT team admission', () => {
       })
       if (!admitted.userId) throw new Error('JIT admission did not create a fixture account')
       await expectSession(page, app, admitted.userId, false)
+      await openAdminNavigation(page)
       await accountMenuButton(page).click()
       await expect(accountMenuPanel(page).getByRole('button', { name: 'Sign out' })).toBeVisible()
       expect(app.tokenExchanges()).toEqual(['issued'])

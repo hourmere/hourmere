@@ -157,7 +157,7 @@ describe('admin polish CSS protections', () => {
     expect(styles).toMatch(
       /@media \(min-height: 501px\)\s*\{\s*\.sticky-form-actions\[data-sticky="true"\] \{\s*position: sticky;/,
     )
-    expect(rule('html:has(:is(.app, .shell) > .topbar)')).toContain(
+    expect(rule('html:has(:is(.app, .shell) .topbar)')).toContain(
       'scroll-padding-top: calc(var(--topbar-height) + 1px + var(--space-2));',
     )
   })
@@ -193,6 +193,7 @@ describe('admin polish CSS protections', () => {
       '.sidenav a,',
       '.tabs a,',
       '.topbar .brand,',
+      '.account-link,',
     ])
       expect(controls).toContain(selector)
     expect(controls).toContain('min-height: 44px;')

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { openAdminNavigation } from '../admin-menu.ts'
+import { closeAdminNavigation, openAdminNavigation } from '../admin-menu.ts'
 import { prepareAuditLocale, settleAuditLayout } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 import { measureLayout } from '../layout.ts'
@@ -46,9 +46,12 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
       prompted = dialog.type() === 'confirm' && /未保存|unsaved/.test(dialog.message())
       await dialog.dismiss()
     })
-    await page.getByRole('link', { name: chinese ? '预约' : 'Bookings', exact: true }).click()
+    await page
+      .getByRole('link', { name: chinese ? '我的预约' : 'My bookings', exact: true })
+      .click()
     expect(prompted).toBe(true)
     await expect(email).toHaveValue('invalid-address')
+    await closeAdminNavigation(page)
 
     await email.fill('invited-member@hourmere.invalid')
     await email.focus()

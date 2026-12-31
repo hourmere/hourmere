@@ -3,7 +3,7 @@ title: CSV booking export
 description: Download bookings for reporting with bounded streaming, spreadsheet protection and organization permissions.
 ---
 
-Personal owners and team owners/admins can download bookings from **Bookings** using
+Personal owners and team owners/admins can download bookings from **My bookings** using
 **Export bookings as CSV**. Choose a start-time range using the labelled UTC fields.
 The panel shows the display time zone used in the CSV. The download
 retains the page's current filters and adds the selected bounded range. This feature is

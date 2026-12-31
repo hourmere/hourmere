@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { accountMenuPanel, selectAdminLanguage } from '../account-menu.ts'
-import { openAdminNavigation } from '../admin-menu.ts'
+import { closeAdminNavigation, openAdminNavigation } from '../admin-menu.ts'
 import { revealEventSetting } from '../event-settings.ts'
 import { expect, fillInvitee, pickSlot, test } from '../fixtures.ts'
 import { selectPublicLanguage } from '../public-language.ts'
@@ -28,7 +28,7 @@ const text = {
     defaultDuration: 'Duration (minutes)',
     create: 'Create event type',
     numberError: 'Enter a number.',
-    navBookings: 'Bookings',
+    navBookings: 'My bookings',
   },
   'zh-CN': {
     name: '你的姓名',
@@ -51,7 +51,7 @@ const text = {
     defaultDuration: '时长（分钟）',
     create: '创建活动类型',
     numberError: '请输入数字。',
-    navBookings: '预约',
+    navBookings: '我的预约',
   },
 } as const
 const other = (language: Language): Language => (language === 'en' ? 'zh-CN' : 'en')
@@ -443,6 +443,7 @@ for (const selected of ['en', 'zh-CN'] as const) {
     await page.getByRole('link', { name: text[other(selected)].navBookings, exact: true }).click()
     expect(leaveConfirmed).toBe(true)
     expect(new URL(page.url()).pathname).toBe('/app/event-types/new')
+    await closeAdminNavigation(page)
     await expect(translatedTitle).toHaveValue('Settings')
     await page.getByLabel(text[other(selected)].duration, { exact: true }).fill('25')
     await page.getByRole('button', { name: text[other(selected)].addDuration, exact: true }).click()

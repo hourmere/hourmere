@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { chooseLanguage } from '../../i18n/store.ts'
 import type { Me } from '../../session.tsx'
+import { openPersonalSettings } from '../../test/account-menu.ts'
 import { resolveEventTypeEditor } from '../../test/event-type-editor.ts'
 import {
   emptyTeamLists,
@@ -148,7 +149,7 @@ describe.each(translations)(
         await user.type(title(), 'Intro call')
       } else if (recovery === 'discarded by navigation') {
         confirm.mockReturnValueOnce(true)
-        await user.click(screen.getByRole('link', { name: copy.settings }))
+        await openPersonalSettings(user)
         await screen.findByRole('heading', { name: copy.settings, level: 1 })
         expect(confirm).toHaveBeenCalledTimes(2)
         expect(organization()).toBe(original.organization.name)
@@ -175,7 +176,7 @@ describe.each(translations)(
       if (recovery !== 'discarded by navigation') {
         // The original event belongs to the former team and is unavailable after adoption.
         await screen.findByRole('heading', { name: copy.missing, level: 1 })
-        await user.click(screen.getByRole('link', { name: copy.settings }))
+        await openPersonalSettings(user)
         await screen.findByRole('heading', { name: copy.settings, level: 1 })
       }
       await waitFor(() => expect(organization()).toBe(target.organization.name))

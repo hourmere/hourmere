@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { openAdminNavigation } from '../admin-menu.ts'
+import { closeAdminNavigation, openAdminNavigation } from '../admin-menu.ts'
 import { prepareAuditLocale, settleAuditLayout } from '../audit-pages.ts'
 import { expect, test } from '../fixtures.ts'
 import { measureLayout } from '../layout.ts'
@@ -26,7 +26,7 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     slug: chinese ? '团队公开地址' : 'Team public address',
     account: chinese ? '账号' : 'Account',
     owner: chinese ? '所有者' : 'Owner',
-    bookings: chinese ? '预约' : 'Bookings',
+    bookings: chinese ? '我的预约' : 'My bookings',
     open: chinese ? '打开团队' : 'Open team',
     created: chinese
       ? '团队已创建，接下来可以邀请成员。'
@@ -74,6 +74,7 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     await page.getByRole('link', { name: text.bookings, exact: true }).click()
     expect(prompted).toBe(true)
     expect(new URL(page.url()).pathname).toBe('/app/teams/new')
+    await closeAdminNavigation(page)
     await expect(teamName).toHaveValue(name)
 
     await slug.focus()

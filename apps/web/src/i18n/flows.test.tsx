@@ -37,7 +37,7 @@ const setLanguage = async (user: ReturnType<typeof userEvent.setup>, language: '
     await selectPublicLanguage(user, language)
     return
   }
-  if (screen.queryByRole('button', { name: /^(Account menu|账户菜单)$/ })) {
+  if (screen.queryByRole('button', { name: /^(Account menu|账户菜单)/ })) {
     await selectAdminLanguage(user, language)
     return
   }
@@ -323,7 +323,7 @@ describe('changing interface language through booking and account flows', () => 
       '最晚要提前多久预约。',
     )
     expect(confirm).not.toHaveBeenCalled()
-    await user.click(screen.getByRole('link', { name: '预约' }))
+    await user.click(screen.getByRole('link', { name: '我的预约' }))
     expect(confirm).toHaveBeenCalledWith('你有未保存的更改。离开此页面并放弃更改？')
     expect(title.isConnected).toBe(true)
     expect(api.to('POST /api/v1/event-types')).toHaveLength(0)
