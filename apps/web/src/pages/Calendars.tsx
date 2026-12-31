@@ -343,7 +343,7 @@ export function CalendarsPage() {
   }
 
   return (
-    <div className="page stack">
+    <div className="calendars-page">
       <PageHeader
         title={t('Calendars')}
         lede={t(
@@ -394,12 +394,7 @@ export function CalendarsPage() {
                 <Link to={`${PATHS.settings}#profile-heading`}>{t('Create profile')}</Link>
               </p>
             )}
-          <section
-            id="booking-calendar-options"
-            tabIndex={-1}
-            className="stack"
-            aria-label={t('Connected accounts')}
-          >
+          <section id="booking-calendar-options" tabIndex={-1} aria-label={t('Connected accounts')}>
             <h2 ref={accountsHeading} tabIndex={-1}>
               {t('Connected accounts')}
             </h2>
@@ -883,7 +878,7 @@ export function CalendarsPage() {
           {state.data.caldavEnabled && (
             <section
               id="caldav-calendar-connection-options"
-              className="stack"
+              className="calendar-connection"
               aria-label={t('Connect CalDAV')}
             >
               {calDavForm === null ? (
@@ -915,10 +910,10 @@ export function CalendarsPage() {
             <section
               id="calendar-connection-options"
               tabIndex={-1}
-              className="stack"
+              className="calendar-connection"
               aria-label={t('Connect Google Calendar')}
             >
-              <div id="google-calendar-permissions" className="stack">
+              <div id="google-calendar-permissions">
                 <p>
                   {t(
                     'Google will ask for your email, calendar list and event access: to check busy times on selected calendars, and to create one private copy of each new booking on the calendar you own and select. Changing this destination affects new bookings; existing booking copies continue to be updated or cancelled on their original calendar. Automatic Google Meet adds a link only when you enable it. Busy-time synchronization stores times and event IDs, not event titles or descriptions. Connecting is optional and separate from signing in.',
@@ -1002,7 +997,7 @@ export function CalendarsPage() {
             <section
               id="microsoft-calendar-connection-options"
               tabIndex={-1}
-              className="stack"
+              className="calendar-connection"
               aria-label={t('Connect Microsoft Calendar')}
             >
               <p id="microsoft-calendar-permissions">

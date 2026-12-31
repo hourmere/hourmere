@@ -100,6 +100,23 @@ for (const locale of LOCALES) {
     await expect(list.locator('.row')).toHaveCount(3)
     await expectCompactRows(page, list, { 390: 136, 820: 92, 1180: 84 }, `calendars ${locale}`)
 
+    // The page's parts follow each other as closely as on the other integration pages.
+    await openInLocale(page, app, '/app/calendars', locale)
+    await expect(list.locator('.row')).toHaveCount(3)
+    for (const width of ROW_WIDTHS) {
+      await page.setViewportSize({ width, height: 900 })
+      const gaps = await page.locator('.calendars-page').evaluate((root) => {
+        const parts = [...root.children].flatMap((part) =>
+          part.id === 'booking-calendar-options' ? [...part.children] : [part],
+        )
+        const boxes = parts.map((part) => part.getBoundingClientRect())
+        return boxes.slice(1).map((box, index) => box.top - (boxes[index]?.bottom ?? 0))
+      })
+      expect(gaps.length, `${width}px`).toBeGreaterThan(3)
+      expect(Math.min(...gaps), `${width}px`).toBeGreaterThanOrEqual(8)
+      expect(Math.max(...gaps), `${width}px`).toBeLessThanOrEqual(33)
+    }
+
     // Without anything to explain, a calendar's own settings take one line below it.
     await openInLocale(page, app, '/app/calendars', locale)
     await page.setViewportSize({ width: 1180, height: 900 })

@@ -2616,6 +2616,15 @@ input[type="checkbox"].switch::after {
   font-size: var(--text-md);
 }
 
+.calendar-account .form-actions {
+  margin: 0;
+}
+
+/* Each way to connect a calendar: its explanation, then its button. */
+.calendar-connection:not(:last-child) {
+  margin-bottom: var(--space-5);
+}
+
 .calendar-account-heading {
   display: flex;
   flex-wrap: wrap;
