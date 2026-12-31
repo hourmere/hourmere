@@ -33,26 +33,31 @@ test('pressing More again closes the menu even if its ancestor takes focus', asy
   await expect(page.getByRole('menu')).toBeHidden()
 })
 
+// The content's own left gutter: from tablet width the window's left edge is the sidebar.
+const gutter = (page: Page) =>
+  page.locator('main').evaluate((main) => main.getBoundingClientRect().left + 8)
+
 // Drag down on the page gutter, away from both the menu and the trigger.
 async function swipeFromEnd(page: Page) {
   const before = await page.evaluate(() => scrollY)
+  const x = await gutter(page)
   const session = await page.context().newCDPSession(page)
   try {
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
-      touchPoints: [{ x: 8, y: 200 }],
+      touchPoints: [{ x, y: 200 }],
     })
     for (const y of [230, 270, 310]) {
       await session.send('Input.dispatchTouchEvent', {
         type: 'touchMove',
-        touchPoints: [{ x: 8, y }],
+        touchPoints: [{ x, y }],
       })
     }
     // Rest before lifting: leftover momentum would keep scrolling into the next window size.
     await page.waitForTimeout(150)
     await session.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
-      touchPoints: [{ x: 8, y: 310 }],
+      touchPoints: [{ x, y: 310 }],
     })
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   } finally {
@@ -74,7 +79,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
     const { data } = (await response.json()) as { data: components['schemas']['EventType'][] }
     const source = data[0]
     if (!source) throw new Error('Missing personal event type')
-    // Enough real rows to overflow even the desktop window.
+    // Enough real rows to overflow every window used below.
     for (let i = data.length; i < 10; i++) {
       const copy = await page.request.post(`${url}/${source.id}/duplicate`, {
         headers: { Origin: app.url, 'X-Expected-Organization-Id': source.organizationId },
@@ -93,7 +98,8 @@ for (const locale of ['en', 'zh-CN'] as const) {
     const sizes = isMobile
       ? [
           { width: 390, height: 844 },
-          { width: 820, height: 1180 },
+          // Shorter than a tablet in portrait: ten compact rows no longer fill 1180px.
+          { width: 820, height: 700 },
         ]
       : [{ width: 1280, height: 1000 }]
     for (const viewport of sizes) {
@@ -151,9 +157,9 @@ for (const locale of ['en', 'zh-CN'] as const) {
         await waitUntilAtRest(trigger)
         expect.soft(await trigger.getAttribute('aria-expanded'), size).toBe('true')
         expect.soft(await menu.isVisible(), size).toBe(true)
-        await page.touchscreen.tap(8, 200)
+        await page.touchscreen.tap(await gutter(page), 200)
       } else {
-        await page.mouse.move(8, 200)
+        await page.mouse.move(await gutter(page), 200)
         await page.mouse.down()
         await expect(menu).toBeHidden()
         await page.mouse.up()

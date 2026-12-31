@@ -94,7 +94,8 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     for (const [width, controls, stateDrawn] of [
       [320, 3, false],
       [390, 3, false],
-      [820, 4, true],
+      // Beside the sidebar an 820px window leaves the list about 548px: too narrow for the words.
+      [820, 4, false],
       [1180, 4, true],
     ] as const) {
       await page.setViewportSize({ width, height: 900 })

@@ -172,7 +172,11 @@ for (const locale of LOCALES)
         )
       expect(buttons, label).toHaveLength(3)
       if (width >= 820) {
-        expect(new Set(buttons.map(Math.round)).size, label).toBe(1)
+        // Beside the sidebar an 820px window leaves the form about 548px, where the third
+        // button may take a second row.
+        const rows = new Set(buttons.map(Math.round)).size
+        if (width >= 1180) expect(rows, label).toBe(1)
+        else expect(rows, label).toBeLessThanOrEqual(2)
         // Between the two widths, the font decides whether the address gets its own row.
         if (width === 1180)
           expect(Math.abs((buttons[0] as number) - (url.y + url.height / 2)), label).toBeLessThan(2)
