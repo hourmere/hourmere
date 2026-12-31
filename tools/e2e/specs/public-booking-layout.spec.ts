@@ -3,11 +3,22 @@ import { expect, test } from '../fixtures.ts'
 
 type Scope = Page | FrameLocator
 
+/** The app's content security policy blocks style elements, but not constructed sheets. */
+async function widenText(scope: Scope) {
+  await scope.locator('html').evaluate((root) => {
+    const view = root.ownerDocument.defaultView
+    if (!view) throw new Error('The page has no window')
+    const sheet = new view.CSSStyleSheet()
+    sheet.replaceSync('* { letter-spacing: 0.1em !important }')
+    root.ownerDocument.adoptedStyleSheets.push(sheet)
+  })
+}
+
 async function openDay(scope: Scope) {
   const grid = scope.locator('.calendar-grid')
   await expect(grid).toHaveAttribute('aria-busy', 'false')
   // A future month always offers a full day of times.
-  await scope.getByRole('button', { name: 'Next month', exact: true }).click()
+  await scope.locator('.calendar-nav button').last().click()
   await expect(grid).toHaveAttribute('aria-busy', 'false')
   await scope.locator('button.day-available').first().click()
   await expect(scope.locator('.slots button').first()).toBeVisible()
@@ -22,12 +33,26 @@ function measure(scope: Scope) {
       const { left, right, top, bottom, width } = element.getBoundingClientRect()
       return { left, right, top, bottom, width }
     }
-    const slots = [...layout.querySelectorAll('.slots button')].map((button) => {
-      const range = document.createRange()
-      range.selectNodeContents(button)
-      const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)))
-      return { left: Math.round(button.getBoundingClientRect().left), lines: lines.size }
-    })
+    /** A label is whole when it is one line that its button or cell contains. */
+    const whole = (element: Element) => {
+      const around = element.getBoundingClientRect()
+      const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      const lines: DOMRect[] = []
+      while (texts.nextNode()) {
+        const range = document.createRange()
+        range.selectNodeContents(texts.currentNode)
+        lines.push(...range.getClientRects())
+      }
+      return (
+        new Set(lines.map(({ top }) => Math.round(top))).size === 1 &&
+        lines.every(({ left, right }) => left >= around.left - 0.5 && right <= around.right + 0.5)
+      )
+    }
+    const broken = (selector: string) =>
+      [...document.querySelectorAll(selector)]
+        .filter((element) => !whole(element))
+        .map((element) => element.textContent)
+    const slots = [...layout.querySelectorAll('.slots button')]
     const root = document.documentElement
     return {
       info: box('.event-info'),
@@ -35,25 +60,35 @@ function measure(scope: Scope) {
       calendar: box('.picker-calendar'),
       times: box('.picker-slots'),
       dayWidth: box('.day').width,
-      slotColumns: new Set(slots.map(({ left }) => left)).size,
-      wrappedSlots: slots.filter(({ lines }) => lines > 1).length,
+      slotColumns: new Set(slots.map((slot) => Math.round(slot.getBoundingClientRect().left))).size,
+      brokenLabels: {
+        times: broken('.slots button'),
+        weekdays: broken('.calendar-grid th'),
+        days: broken('.calendar-grid .day'),
+        header: broken('.public-language .button > span:not(.visually-hidden)'),
+      },
       fits: root.scrollWidth <= root.clientWidth,
     }
   })
 }
 
+const noBrokenLabels = { times: [], weekdays: [], days: [], header: [] }
+
 function expectLayout(
   found: Awaited<ReturnType<typeof measure>>,
   layout: 'columns' | 'beside' | 'stacked',
-  slotColumns: number,
+  /** An exact count, or the most that fit where the font decides. */
+  slotColumns: number | { most: number },
   label: string,
 ) {
   expect(found.fits, `${label}: no horizontal scroll`).toBe(true)
   expect(found.times.right, `${label}: times stay inside the card`).toBeLessThanOrEqual(
     found.main.right,
   )
-  expect(found.wrappedSlots, `${label}: every time stays on one line`).toBe(0)
-  expect(found.slotColumns, `${label}: time columns`).toBe(slotColumns)
+  expect(found.brokenLabels, `${label}: labels stay whole`).toEqual(noBrokenLabels)
+  if (typeof slotColumns === 'number')
+    expect(found.slotColumns, `${label}: time columns`).toBe(slotColumns)
+  else expect(found.slotColumns, `${label}: time columns`).toBeLessThanOrEqual(slotColumns.most)
   if (layout === 'columns')
     expect(found.info.right, `${label}: event beside the calendar`).toBeLessThanOrEqual(
       found.calendar.left,
@@ -78,7 +113,7 @@ const widths = [
   [320, 'stacked', 3],
   [390, 'stacked', 3],
   [600, 'beside', 2],
-  [820, 'columns', 2],
+  [820, 'columns', { most: 2 }],
   [1180, 'columns', 2],
 ] as const
 
@@ -112,10 +147,7 @@ test('the booking page uses its width for the event, calendar and times', async 
   }
 })
 
-test('text at 200% returns to the stacked layout and keeps day numbers whole', async ({
-  page,
-  app,
-}) => {
+test('text at 200% returns to the stacked layout and keeps labels whole', async ({ page, app }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const width of [390, 820]) {
     await page.setViewportSize({ width, height: 900 })
@@ -126,19 +158,12 @@ test('text at 200% returns to the stacked layout and keeps day numbers whole', a
     await openDay(page)
     const found = await measure(page)
     expect(found.fits, `${width}px: no horizontal scroll`).toBe(true)
-    expect(found.wrappedSlots, `${width}px: every time stays on one line`).toBe(0)
     expect(found.times.top, `${width}px: times below the calendar`).toBeGreaterThanOrEqual(
       found.calendar.bottom,
     )
-    const split = await page.locator('.calendar-grid .day').evaluateAll(
-      (days) =>
-        days.filter((day) => {
-          const range = document.createRange()
-          range.selectNodeContents(day)
-          return range.getClientRects().length > 1
-        }).length,
-    )
-    expect(split, `${width}px: day numbers on one line`).toBe(0)
+    expect(found.brokenLabels.times, `${width}px: times stay whole`).toEqual([])
+    expect(found.brokenLabels.weekdays, `${width}px: weekday names stay whole`).toEqual([])
+    expect(found.brokenLabels.days, `${width}px: day numbers stay whole`).toEqual([])
   }
 })
 
@@ -149,7 +174,7 @@ test('inline and popup embeds follow the width of their own frame', async ({ pag
   for (const [width, layout, slotColumns] of [
     [320, 'stacked', 3],
     [560, 'beside', 2],
-    [788, 'columns', 2],
+    [788, 'columns', { most: 2 }],
   ] as const) {
     app.setEmbedSnippet(
       `<div style="width: ${width}px" data-hourmere-inline data-hourmere-url="${url}"></div>
@@ -176,7 +201,62 @@ test('inline and popup embeds follow the width of their own frame', async ({ pag
   }, url)
   const popup = page.getByRole('dialog').frameLocator('iframe')
   await openDay(popup)
-  const found = await measure(popup)
-  expect(found.wrappedSlots, 'popup: every time stays on one line').toBe(0)
-  expect(found.fits, 'popup: no horizontal scroll').toBe(true)
+  expectLayout(await measure(popup), 'columns', { most: 2 }, 'popup')
 })
+
+// Fonts differ between systems, so each case also runs with its text widened.
+for (const [locale, time] of [
+  ['en', /^\d{1,2}:\d{2} [AP]M$/],
+  ['es', /^\d{1,2}:\d{2}$/],
+  ['zh-CN', /^\d{2}:\d{2}$/],
+] as const)
+  test(`${locale} labels stay whole in any font on the page and in the popup`, async ({
+    page,
+    app,
+  }) => {
+    test.setTimeout(90_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page
+      .context()
+      .addCookies([{ name: 'hourmere-language', value: locale, url: app.url, sameSite: 'Lax' }])
+    const url = app.url + app.personalPath
+    app.setEmbedSnippet(`<script defer src="${app.url}/hourmere-embed.js"></script>`)
+    for (const wideText of [false, true])
+      for (const width of [700, 820, 1180]) {
+        const label = `${locale} at ${width}px${wideText ? ' in wide text' : ''}`
+        await page.setViewportSize({ width, height: 1000 })
+        await page.goto(url)
+        await expect(page.locator('html')).toHaveAttribute('lang', locale)
+        await openDay(page)
+        await expect(page.locator('.slots button').first()).toHaveText(time)
+        // Widen after the times are drawn: the columns must follow a font that loads late.
+        if (wideText) await widenText(page)
+        await expect
+          .poll(async () => (await measure(page)).brokenLabels, { message: label })
+          .toEqual(noBrokenLabels)
+        const layout = width === 700 ? 'beside' : 'columns'
+        expectLayout(await measure(page), layout, { most: 2 }, label)
+
+        await page.goto(`${app.parentUrl}/generated-embed`)
+        await page.waitForFunction(() => 'Hourmere' in window)
+        await page.evaluate(
+          ([target, language]) => {
+            const embed = window as unknown as {
+              Hourmere: { openPopup(options: { url: string; language: string }): void }
+            }
+            embed.Hourmere.openPopup({ url: target, language })
+          },
+          [url, locale] as const,
+        )
+        const popup = page.getByRole('dialog').frameLocator('iframe')
+        await expect(popup.locator('html')).toHaveAttribute('lang', locale)
+        await openDay(popup)
+        if (wideText) await widenText(popup)
+        await expect
+          .poll(async () => (await measure(popup)).brokenLabels, { message: `${label} popup` })
+          .toEqual(noBrokenLabels)
+        const found = await measure(popup)
+        expect(found.fits, `${label} popup: no horizontal scroll`).toBe(true)
+        expect(found.slotColumns, `${label} popup: time columns`).toBeLessThanOrEqual(2)
+      }
+  })

@@ -44,7 +44,7 @@ describe('public booking polish CSS', () => {
     )
     expect(
       rule('.public .booking-layout', 'public-page (min-width: 43.75rem)').gridTemplateColumns,
-    ).toBe('clamp(220px, 33%, 260px) minmax(0, 1fr)')
+    ).toBe('clamp(220px, 30%, 260px) minmax(0, 1fr)')
   })
 
   it('clamps event descriptions below 900px and host cards to three preserved lines', () => {

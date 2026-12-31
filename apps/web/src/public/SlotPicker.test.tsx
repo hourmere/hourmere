@@ -763,13 +763,17 @@ describe('slot picker CSS contracts', () => {
   it('uses three stacked slot columns, a bounded calendar and two columns beside it', () => {
     const css = rules(styles)
     expect(declaration(css, '.picker .day', 'border')).toBe('2px solid transparent')
-    expect(declaration(css, '.picker .slots', 'grid-template-columns')).toBe(
-      'repeat(auto-fit, minmax(max(5rem, (100% - 2 * var(--space-2)) / 3), 1fr))',
+    const columns = (value: string | undefined) => value?.replace(/\s+/g, ' ')
+    // The measured width of the widest time bounds each column, so no font can split a time.
+    expect(declaration(css, '.picker .slots', '--slot-width')).toContain('--slot-time-width')
+    expect(declaration(css, '.picker .slot-time', 'white-space')).toBe('nowrap')
+    expect(columns(declaration(css, '.picker .slots', 'grid-template-columns'))).toBe(
+      'repeat( auto-fit, minmax(min(100%, max(var(--slot-width), (100% - 2 * var(--space-2)) / 3)), 1fr) )',
     )
-    expect(declaration(css, '.picker .picker-calendar', 'max-width')).toBe('360px')
+    expect(declaration(css, '.picker .picker-calendar', 'max-width')).toBe('22.5rem')
     const beside = css.find((rule) => rule.selectorText === '.picker .slots' && rule.parentRule)
-    expect(beside?.style.getPropertyValue('grid-template-columns')).toBe(
-      'repeat(auto-fit, minmax(max(4.5rem, (100% - var(--space-2)) / 2), 1fr))',
+    expect(columns(beside?.style.getPropertyValue('grid-template-columns'))).toBe(
+      'repeat( auto-fit, minmax(min(100%, max(var(--slot-width), (100% - var(--space-2)) / 2)), 1fr) )',
     )
     // The picker's own width decides, so embeds and previews match the full page.
     expect((beside?.parentRule as CSSConditionRule | undefined)?.conditionText).toBe(

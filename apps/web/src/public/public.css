@@ -477,7 +477,7 @@
 /* Event, calendar and times in three columns. The event column gives way first. */
 @container public-page (min-width: 43.75rem) {
   .public .booking-layout {
-    grid-template-columns: clamp(220px, 33%, 260px) minmax(0, 1fr);
+    grid-template-columns: clamp(220px, 30%, 260px) minmax(0, 1fr);
     gap: 0;
   }
 

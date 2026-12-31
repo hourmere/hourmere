@@ -27,13 +27,13 @@
   /* Size labels from the calendar track, including in narrow previews and embeds. */
   container-type: inline-size;
   width: 100%;
-  max-width: 360px;
+  max-width: 22.5rem;
 }
 
 /* 308px keeps seven 44px day targets; the times take the rest. */
 @container slot-picker (min-width: 26.25rem) {
   .picker .picker-body {
-    grid-template-columns: clamp(308px, 55%, 360px) minmax(0, 1fr);
+    grid-template-columns: clamp(max(308px, 19.25rem), 55%, 22.5rem) minmax(0, 1fr);
     /* The slot list adds its own focus-outline padding to the column gap. */
     gap: var(--space-5) var(--space-2);
   }
@@ -108,9 +108,12 @@
 .picker .calendar-grid th {
   padding: var(--space-1) 0;
   color: var(--muted);
-  font-size: var(--text-xs);
+  /* Names stay whole: enlarged text stops growing where a seventh of the calendar is full. */
+  --weekday-size: min(var(--text-xs), 5.5cqi);
+  font-size: var(--weekday-size);
   font-weight: 600;
   text-align: center;
+  white-space: nowrap;
 }
 
 .picker .calendar-grid td {
@@ -271,8 +274,15 @@
 
 .picker .slots {
   display: grid;
-  /* Three columns, fewer when larger text needs the room. */
-  grid-template-columns: repeat(auto-fit, minmax(max(5rem, (100% - 2 * var(--space-2)) / 3), 1fr));
+  /*
+   * Three columns, fewer when the widest time (measured by SlotPicker) needs the room. The
+   * button adds its padding and borders to the label.
+   */
+  --slot-width: calc(var(--slot-time-width, 4rem) + 2 * var(--space-1) + 2px);
+  grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, max(var(--slot-width), (100% - 2 * var(--space-2)) / 3)), 1fr)
+    );
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -282,7 +292,10 @@
 @container slot-picker (min-width: 26.25rem) {
   .picker .slots {
     /* Two columns, or one where the column is too narrow for two times. */
-    grid-template-columns: repeat(auto-fit, minmax(max(4.5rem, (100% - var(--space-2)) / 2), 1fr));
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, max(var(--slot-width), (100% - var(--space-2)) / 2)), 1fr)
+      );
     max-height: 440px;
     overflow-y: auto;
     /* The shared focus outline extends 5px beyond each slot button. */
@@ -304,7 +317,7 @@
 .picker .slot {
   width: 100%;
   min-height: 42px;
-  padding: var(--space-1) 2px;
+  padding: var(--space-1);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-small);
   background: var(--surface);
@@ -313,6 +326,11 @@
   font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
+}
+
+.picker .slot-time {
+  display: inline-block;
+  white-space: nowrap;
 }
 
 @media (pointer: coarse) {

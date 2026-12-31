@@ -170,7 +170,10 @@ describe('public overflow protections', () => {
       'var(--text-sm)',
       'var(--text-xl)',
       'var(--text-xs)',
+      // Weekday names use the smallest size, capped so that enlarged text keeps them whole.
+      'var(--weekday-size)',
     ])
+    expect(pickerStyles).toContain('--weekday-size: min(var(--text-xs), 5.5cqi);')
     expect(Number.parseFloat(tokens['--hm-text-xs']) * 16).toBeGreaterThanOrEqual(12.8)
   })
 

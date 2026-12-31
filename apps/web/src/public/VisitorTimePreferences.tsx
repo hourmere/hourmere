@@ -3,6 +3,8 @@ import { createContext, type ReactNode, useContext, useId, useState } from 'reac
 import { Field } from '../components/forms.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
 import { AUTO_TIME_PREFERENCES, type TimePreferences } from '../time-preferences.ts'
+import { preferredLocale } from './env.ts'
+import { shownClock } from './time.ts'
 
 const STORAGE_KEY = 'hourmere-visitor-time-preferences'
 
@@ -60,7 +62,8 @@ export function useVisitorTimePreferences(): TimePreferences {
 
 export function VisitorTimePreferencesControl() {
   const context = useContext(VisitorPreferences)
-  const { t } = useI18n()
+  const { t, formatLocale } = useI18n()
+  const [browserLocale] = useState(preferredLocale)
   const id = useId()
   if (!context) return null
   const { preferences, change } = context
@@ -86,7 +89,9 @@ export function VisitorTimePreferencesControl() {
           {t('visitorTimeDisplay.title')}
           {t(': ')}
         </span>
-        <span>{t(`visitorTimeDisplay.${preferences.clock}`)}</span>
+        <span>
+          {t(`visitorTimeDisplay.${shownClock(formatLocale ?? browserLocale, preferences.clock)}`)}
+        </span>
       </summary>
       <div className="visitor-time-display-options stack">
         <Field id={`${id}-clock`} label={t('visitorTimeDisplay.clock')}>

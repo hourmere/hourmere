@@ -1,4 +1,13 @@
-import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import './SlotPicker.css'
 import { TimeZonePicker } from '../components/TimeZonePicker.tsx'
 import { useI18n } from '../i18n/runtime.tsx'
@@ -318,6 +327,22 @@ export function SlotPicker({
     if (list) observer?.observe(list)
     return () => observer?.disconnect()
   }, [day, daySlots.length, updateSlotOverflow])
+  // Size the columns from the widest time as this font draws it, so a wider font gets fewer
+  // columns rather than split times. The labels never wrap, so columns cannot affect them.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measure the labels of the chosen day
+  useLayoutEffect(() => {
+    const list = slotsList.current
+    if (!list) return
+    const times = [...list.querySelectorAll('.slot-time')]
+    const measure = () => {
+      const width = Math.ceil(Math.max(0, ...times.map((t) => t.getBoundingClientRect().width)))
+      if (width) list.style.setProperty('--slot-time-width', `${width}px`)
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    for (const time of times) observer?.observe(time)
+    return () => observer?.disconnect()
+  }, [day, daySlots.length, timeZone, locale, clock])
   useEffect(() => {
     if (!day || !daySelection) return
     if (!window.matchMedia?.('(max-width: 639px)').matches) return
@@ -476,7 +501,7 @@ export function SlotPicker({
                           aria-pressed={isSelected}
                           onClick={() => onSelect(slot)}
                         >
-                          {label}
+                          <span className="slot-time">{label}</span>
                           {slot.seatsRemaining !== undefined && (
                             <span className="slot-seats">
                               {t(
