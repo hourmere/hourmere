@@ -1733,6 +1733,8 @@ input[readonly] {
  * already hides below 640px, for a detail that needs a wide row.
  *
  * The name and the path extend their targets over the row's own padding, away from each other.
+ * To a finger, the name answers over the whole text side of the row, except where another link or
+ * button is drawn; those stay above it.
  *
  * There are no column headers, so every control needs the record's name in its own name.
  * Rows follow the width of the list, not the window: narrow is below 520px, which an 820px
@@ -1844,7 +1846,8 @@ input[readonly] {
   contain: none;
 }
 
-.row-path a {
+/* Two links share the row's height, so the path keeps its line instead of a 44px box. */
+.row-path .booking-link-path {
   min-height: 0;
   margin-block-end: -9px;
   padding-block-end: 9px;
@@ -1891,6 +1894,19 @@ input[readonly] {
 @media (hover: hover) {
   :is(.row-name, .row-path a):hover {
     text-decoration: underline;
+  }
+}
+
+@media (pointer: coarse) {
+  .row-name::after {
+    position: absolute;
+    inset: -9px 0 -9px -20px;
+    content: "";
+  }
+
+  .row-body :is(a, button):not(.row-name) {
+    position: relative;
+    z-index: 1;
   }
 }
 
@@ -1957,6 +1973,10 @@ input[readonly] {
   .row {
     gap: var(--space-2);
     padding-inline: var(--space-4) var(--space-1);
+  }
+
+  .row-name::after {
+    inset-inline-start: calc(-1 * var(--space-4));
   }
 
   .row-wide {

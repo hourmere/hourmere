@@ -6,8 +6,10 @@ import {
   LONG_BOOKING_SLUG,
   measureBookingLinkPreview,
   measureEventRow,
+  mockEventRowStates,
   SHORT_BOOKING_SLUG,
   setLongBookingPath,
+  widenText,
 } from '../event-types-table.ts'
 import { expect, test } from '../fixtures.ts'
 
@@ -105,6 +107,7 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
         controls,
         controlsAligned: true,
         overlap: false,
+        textInside: true,
         linkLines: 1,
         slugOverflow: false,
         slugStartVisible: true,
@@ -122,6 +125,94 @@ for (const locale of ['en-US', 'zh-CN'] as const) {
     expect(enlarged.slugStartVisible, 'enlarged slug').toBe(true)
     expect(enlarged.controls, 'enlarged controls').toBe(3)
     expect(enlarged.documentOverflow, 'enlarged document').toBe(false)
+  })
+
+  // Fonts differ between systems, so the same checks run again with every glyph set wider.
+  for (const wideText of [false, true])
+    test(`every row state keeps its controls beside its text ${locale}${wideText ? ' in wide text' : ''}`, async ({
+      page,
+      app,
+    }) => {
+      const slugs = await mockEventRowStates(page, locale === 'zh-CN')
+      await app.auditSignIn(true, locale)
+      await page.goto(`${app.url}/app/event-types`)
+      await expect(page.locator('.row-list .badge-success')).toHaveCount(3)
+      if (wideText) await widenText(page)
+      // 580px leaves the list the 548px that a tablet has beside a sidebar.
+      for (const width of [390, 580, 820, 1180]) {
+        await page.setViewportSize({ width, height: 900 })
+        for (const [index, slug] of slugs.entries()) {
+          const label = `${width}px ${slug}`
+          const geometry = await measureEventRow(eventRow(page, slug))
+          expect(geometry, label).toMatchObject({
+            controls: width === 390 ? 3 : 4,
+            controlsAligned: true,
+            overlap: false,
+            textInside: true,
+            linkLines: 1,
+            slugStartVisible: true,
+            documentOverflow: false,
+          })
+          // The first row has nothing to wrap.
+          if (index === 0) expect(geometry.height, label).toBeLessThanOrEqual(90)
+        }
+      }
+    })
+
+  test(`a finger reaches the editor and the booking page separately ${locale}`, async ({
+    page,
+    app,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'Fine pointers keep the text of the row selectable')
+    await openAuditPage(page, app, 'event-types', { locale })
+    const row = eventRow(page, SHORT_BOOKING_SLUG)
+    for (const width of [320, 390, 820]) {
+      await page.setViewportSize({ width, height: 844 })
+      await row.evaluate((node) => node.scrollIntoView({ block: 'center' }))
+      // Touch must not make the row taller than it is with a mouse.
+      expect((await measureEventRow(row)).height, `${width}px height`).toBeLessThanOrEqual(70)
+      const targets = await row.evaluate((node) => {
+        const name = node.querySelector('.row-name') as HTMLElement
+        const path = node.querySelector('.booking-link-path') as HTMLElement
+        const box = node.getBoundingClientRect()
+        const hit = (x: number, y: number) => document.elementFromPoint(x, y)
+        // The tallest unbroken run, at one place, that opens the target.
+        const run = (target: HTMLElement, x: number) => {
+          let longest = 0
+          let current = 0
+          for (let y = Math.ceil(box.top); y < box.bottom; y++) {
+            current = target.contains(hit(x, y)) ? current + 1 : 0
+            longest = Math.max(longest, current)
+          }
+          return longest
+        }
+        const columns = Array.from({ length: 44 }, (_, index) => box.left + 2 + index)
+        const drawn = path.getBoundingClientRect()
+        const inside = [0.1, 0.5, 0.9].flatMap((x) =>
+          [0.1, 0.5, 0.9].map((y) =>
+            path.contains(hit(drawn.left + drawn.width * x, drawn.top + drawn.height * y)),
+          ),
+        )
+        const text = name.getBoundingClientRect()
+        return {
+          nameHeight: Math.min(...columns.map((x) => run(name, x))),
+          nameText: name.contains(hit(text.left + text.width / 2, text.top + text.height / 2)),
+          pathHeight: run(path, drawn.left + drawn.width / 2),
+          pathWhole: inside.every(Boolean),
+        }
+      })
+      // A clear square of at least 44px opens the editor; the path keeps all of its own box.
+      expect(targets.nameHeight, `${width}px name`).toBeGreaterThanOrEqual(44)
+      expect(targets.nameText, `${width}px name text`).toBe(true)
+      expect(targets.pathHeight, `${width}px path`).toBeGreaterThanOrEqual(24)
+      expect(targets.pathWhole, `${width}px path is not covered`).toBe(true)
+    }
+    // The details beside the path belong to the name.
+    const duration = await row.locator('.row-meta > :first-child').boundingBox()
+    if (!duration) throw new Error('The row has no duration')
+    await page.touchscreen.tap(duration.x + 5, duration.y + duration.height / 2)
+    await expect(page).toHaveURL(/\/app\/event-types\/[0-9a-f-]+$/)
   })
 
   test(`a very long title and link grow their row without overlap ${locale}`, async ({
