@@ -163,10 +163,9 @@ describe('responsive shell and shared CSS contract', () => {
   })
 
   it('gives compact navigation controls 44px targets independently of the pointer', () => {
-    expect(rule('.navigation-toggle')).toContain('min-inline-size: 44px;')
-    expect(rule('.navigation-toggle,\n.integration-toggle,\n.account-toggle')).toContain(
-      'min-block-size: 44px;',
-    )
+    expect(rule('.topbar .navigation-toggle')).toContain('min-inline-size: 44px;')
+    expect(rule('.topbar .navigation-toggle')).toContain('min-block-size: 44px;')
+    expect(rule('.integration-toggle,\n.account-toggle')).toContain('min-block-size: 44px;')
     const controls = rule(
       '.sidebar[data-compact="true"]\n  :is(.sidenav a, .account-panel select, .account-panel :is(a, button))',
     )

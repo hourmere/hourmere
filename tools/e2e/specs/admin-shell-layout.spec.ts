@@ -373,3 +373,72 @@ test('the sidebar comes between the skip link and the page in the keyboard order
     .poll(() => page.getByRole('main').evaluate((main) => main.contains(document.activeElement)))
     .toBe(true)
 })
+
+test('long names and widened text stay inside the sidebar and the drawer', async ({
+  page,
+  app,
+}) => {
+  await app.authorizeTeamSession()
+  // Fonts differ between systems, so each case also runs with its text widened.
+  for (const { locale, wideText } of LOCALES.flatMap((locale) =>
+    [false, true].map((wideText) => ({ locale, wideText })),
+  )) {
+    await page.setViewportSize({ width: 1180, height: 900 })
+    await open(page, app, '/app/event-types', locale)
+    await expect(
+      page.getByRole('link', { name: /^(Team bookings|团队预约)$/, exact: true }),
+    ).toBeVisible()
+    if (wideText) await addStyles(page, '* { letter-spacing: 0.1em !important }')
+    for (const width of [390, 760, 820, 1180]) {
+      await page.setViewportSize({ width, height: 900 })
+      const label = `${locale} at ${width}px${wideText ? ' in wide text' : ''}`
+      if (width < 760) {
+        await adminMenuButton(page).click()
+        await page.getByRole('button', { name: /^(Integrations|集成)$/ }).click()
+      }
+      await accountMenuButton(page).click()
+      await expect(accountMenuPanel(page)).toBeVisible()
+      const problems = await page.locator('.sidebar').evaluate((sidebar, compact) => {
+        const problems: string[] = []
+        const name = sidebar.querySelector('.space-trigger .space-name') as HTMLElement
+        name.textContent = 'International Research and Customer Success Team'
+        for (const email of sidebar.querySelectorAll('.account-label, .account-email'))
+          email.textContent = `${'long-synthetic-name'.repeat(3)}@hourmere.invalid`
+        const frame = (compact ? sidebar.querySelector('.sidebar-inner') : sidebar) as HTMLElement
+        const { left, right } = frame.getBoundingClientRect()
+        const single = [...sidebar.querySelectorAll('.account-label, .account-email')]
+        if (!compact) single.push(name, sidebar.querySelector('.space-role') as Element)
+        for (const element of single) {
+          const { height } = element.getBoundingClientRect()
+          const style = getComputedStyle(element)
+          if (style.textOverflow !== 'ellipsis' || height > Number.parseFloat(style.fontSize) * 2)
+            problems.push(`${element.className} does not truncate`)
+        }
+        if (frame.scrollWidth > frame.clientWidth) problems.push('the frame overflows')
+        for (const element of frame.querySelectorAll<HTMLElement>('a, button, h2, p, select')) {
+          if (!element.getClientRects().length) continue
+          const box = element.getBoundingClientRect()
+          const text = element.textContent?.trim() ?? ''
+          if (box.left < left || box.right > right) problems.push(`${text} leaves the frame`)
+          if (element.matches('.account-email, select')) continue
+          if (element.scrollWidth > element.clientWidth) problems.push(`${text} overflows`)
+          if (!element.matches('a, h2, .integration-toggle')) continue
+          // A label may wrap between its words but never inside one.
+          const node = [...element.childNodes].find((child) => child.nodeType === Node.TEXT_NODE)
+          for (const word of node?.textContent?.matchAll(/[A-Za-z]+/g) ?? []) {
+            const range = document.createRange()
+            range.setStart(node as Node, word.index)
+            range.setEnd(node as Node, word.index + word[0].length)
+            if (new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1)
+              problems.push(`${text} breaks inside a word`)
+          }
+        }
+        return problems
+      }, width < 760)
+      expect(problems, label).toEqual([])
+      await expectNoSidewaysScroll(page, label)
+      await page.keyboard.press('Escape')
+      if (width < 760) await page.keyboard.press('Escape')
+    }
+  }
+})

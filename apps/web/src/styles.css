@@ -406,22 +406,23 @@ pre,
   text-decoration: none;
 }
 
-.navigation-toggle {
+/* A quiet button in the bar's text color, since its icon is not a link. */
+.topbar .navigation-toggle {
   flex: none;
   min-inline-size: 44px;
-  place-items: center;
+  min-block-size: 44px;
+  color: var(--text);
 }
 
-.navigation-toggle:not([hidden]) {
-  display: grid;
+.topbar .navigation-toggle[hidden] {
+  display: none;
 }
 
-.navigation-toggle,
 .integration-toggle,
 .account-toggle {
   min-block-size: 44px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -501,7 +502,7 @@ html:has(.sidebar[data-open="true"]) {
   align-items: center;
   min-block-size: 34px;
   padding: var(--space-1) 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
   color: var(--text);
   font-size: var(--text-sm);
   text-decoration: none;
@@ -550,7 +551,6 @@ html:has(.sidebar[data-open="true"]) {
 @media (hover: hover) {
   .sidenav a:hover,
   .account-link:hover,
-  .navigation-toggle:hover,
   .integration-toggle:hover,
   .account-toggle:hover {
     background: var(--surface-muted);

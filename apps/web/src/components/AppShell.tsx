@@ -444,7 +444,7 @@ function Shell() {
           <header className="topbar">
             <button
               type="button"
-              className="navigation-toggle"
+              className="button button-quiet navigation-toggle"
               ref={navigationToggle}
               hidden={!compact}
               aria-label={t('Navigation menu')}
