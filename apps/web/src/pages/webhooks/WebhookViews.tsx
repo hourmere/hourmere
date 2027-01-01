@@ -4,6 +4,7 @@ import { CopyButton } from '../../components/CopyButton.tsx'
 import { Field } from '../../components/forms.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import './WebhookViews.css'
 
 const EVENT_LABELS = {
@@ -270,8 +271,7 @@ export function WebhookCreateForm({
               {...props}
               type="url"
               autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
+              {...IDENTIFIER_INPUT}
               data-private
               required
               disabled={busy}

@@ -19,6 +19,7 @@ import { RowFact } from '../components/RowFact.tsx'
 import { useLoad } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { SsoFreshProof } from './sso/SsoFreshProof.tsx'
 import { type SsoProofChallenge, SsoProofRequired, unwrapSsoWrite } from './sso/setup.ts'
 
@@ -465,6 +466,7 @@ function MappingPanel({
                       {...control}
                       ref={childInput}
                       name="childOrganizationId"
+                      {...IDENTIFIER_INPUT}
                       maxLength={36}
                       autoComplete="off"
                       required
@@ -498,6 +500,7 @@ function MappingPanel({
                     <input
                       {...control}
                       name="externalId"
+                      {...IDENTIFIER_INPUT}
                       maxLength={512}
                       autoComplete="off"
                       required
@@ -526,7 +529,7 @@ function MappingPanel({
                     rows={5}
                     maxLength={requestLimit}
                     autoComplete="off"
-                    spellCheck={false}
+                    {...IDENTIFIER_INPUT}
                     data-private
                     required
                   />

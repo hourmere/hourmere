@@ -7,6 +7,7 @@ import { Field } from '../../components/forms.tsx'
 import { browserTimeZone, zoned } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import { type SsoDomain, type SsoMutation, unwrapSsoWrite } from './setup.ts'
 import './sso-setup.css'
 
@@ -170,8 +171,7 @@ export function SsoDomainSetup({
                 ref={input}
                 required
                 autoComplete="off"
-                spellCheck={false}
-                autoCapitalize="none"
+                {...IDENTIFIER_INPUT}
                 maxLength={1024}
                 value={name}
                 onChange={(event) => setName(event.target.value)}

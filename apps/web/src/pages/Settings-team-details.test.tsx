@@ -14,6 +14,7 @@ import {
   renderApp,
   signedInAs,
 } from '../test/fake-api.tsx'
+import { expectIdentifierInput } from '../test/identifier-input.ts'
 
 const UPDATE = 'POST /api/auth/organization/update'
 const MEMBERSHIP = 'GET /api/auth/organization/get-active-member'
@@ -56,6 +57,7 @@ function settings(role: string, update?: Handler) {
 
 async function editAddress(user: ReturnType<typeof userEvent.setup>, address: string) {
   const input = await screen.findByRole('textbox', { name: 'Team public address' })
+  expectIdentifierInput(input)
   await user.clear(input)
   await user.type(input, address)
 }

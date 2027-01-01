@@ -7,6 +7,7 @@ import { EntitlementHint } from '../EntitlementHint.tsx'
 import { useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
 import { useEmbedConfiguration } from './use-embed-configuration.ts'
 
@@ -134,8 +135,7 @@ function OriginForm({
               rows={4}
               className="mono"
               dir="ltr"
-              autoCapitalize="none"
-              spellCheck={false}
+              {...IDENTIFIER_INPUT}
               value={draft}
               onChange={(event) => {
                 setDraft(event.target.value)

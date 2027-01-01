@@ -1,6 +1,7 @@
 import { Field, FieldError, type FieldErrors } from '../../components/forms.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import {
   type EventTypeDraft,
   SUCCESS_REDIRECT_PARAMETERS,
@@ -89,8 +90,7 @@ export function SuccessRedirectEditor({
               {...props}
               type="url"
               inputMode="url"
-              autoCapitalize="none"
-              spellCheck={false}
+              {...IDENTIFIER_INPUT}
               value={draft.successRedirectUrl}
               onChange={(event) => set('successRedirectUrl', event.target.value)}
             />

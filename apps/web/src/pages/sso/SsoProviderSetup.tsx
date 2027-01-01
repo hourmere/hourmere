@@ -5,6 +5,7 @@ import { EmptyState } from '../../components/EmptyState.tsx'
 import { Field } from '../../components/forms.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import { SsoLinkRetirement } from './SsoLinkRetirement.tsx'
 import {
   type SsoDomain,
@@ -507,6 +508,7 @@ export function ProviderForm({
                   <input
                     {...control}
                     name="issuer"
+                    {...IDENTIFIER_INPUT}
                     type="url"
                     defaultValue={provider?.issuer}
                     readOnly={!!provider}
@@ -522,8 +524,7 @@ export function ProviderForm({
                     name="clientId"
                     defaultValue={provider?.clientId ?? ''}
                     readOnly={!!provider}
-                    spellCheck={false}
-                    autoCapitalize="none"
+                    {...IDENTIFIER_INPUT}
                     required
                     maxLength={1024}
                   />
@@ -581,7 +582,15 @@ export function ProviderForm({
                   label={t(label)}
                   optional
                 >
-                  {(control) => <input {...control} name={name} type="url" maxLength={2048} />}
+                  {(control) => (
+                    <input
+                      {...control}
+                      {...IDENTIFIER_INPUT}
+                      name={name}
+                      type="url"
+                      maxLength={2048}
+                    />
+                  )}
                 </Field>
               ))}
             </div>
@@ -633,8 +642,7 @@ function SamlProviderFields({
   const manual = source === 'manual'
   const privateInput = {
     autoComplete: 'off',
-    autoCapitalize: 'none',
-    spellCheck: false,
+    ...IDENTIFIER_INPUT,
     'data-private': true,
   }
 
@@ -673,8 +681,7 @@ function SamlProviderFields({
                 defaultValue={provider?.issuer}
                 readOnly={!!provider}
                 required={!provider}
-                autoCapitalize="none"
-                spellCheck={false}
+                {...IDENTIFIER_INPUT}
                 maxLength={2048}
               />
             )}

@@ -36,6 +36,7 @@ import { useLoad, useMounted, usePageTitle } from '../../hooks.ts'
 import { formatMinutes } from '../../i18n/duration.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { type MessageKey, msg, type UiText } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import { EVENT_TYPE, RULES } from '../../limits.ts'
 import {
   eventTypePath,
@@ -993,8 +994,7 @@ function EventTypeForm({
                       className="mono"
                       value={draft.slug}
                       autoComplete="off"
-                      autoCapitalize="none"
-                      spellCheck={false}
+                      {...IDENTIFIER_INPUT}
                       onChange={(e) => {
                         setSlugTouched(true)
                         set('slug', e.target.value)
@@ -2059,6 +2059,7 @@ function LocationFields({
             <input
               {...props}
               type="url"
+              {...IDENTIFIER_INPUT}
               inputMode="url"
               value={draft.url}
               onChange={(e) => set('url', e.target.value)}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, unwrap } from '../api/client.ts'
 import { useI18n } from '../i18n/runtime.tsx'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 
 interface CalendarChoice {
   key: string
@@ -183,6 +184,7 @@ export function CalDavConnect({
                 <span>{t('CalDAV server URL')}</span>
                 <input
                   type="url"
+                  {...IDENTIFIER_INPUT}
                   required
                   value={serverUrl}
                   onChange={(event) => setServerUrl(event.target.value)}
@@ -203,8 +205,7 @@ export function CalDavConnect({
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
                   autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
+                  {...IDENTIFIER_INPUT}
                 />
               </label>
               <label className="field">

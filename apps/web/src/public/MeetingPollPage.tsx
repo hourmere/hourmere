@@ -5,6 +5,7 @@ import { RequestError } from '../api/errors.ts'
 import { usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { dateTimeFormatter } from '../time-preferences.ts'
 import { availableTimeZones, detectTimeZone } from './env.ts'
 import { FocusHeading, PublicLayout } from './PublicLayout.tsx'
@@ -347,6 +348,7 @@ function PollVisit({ entry, initialToken }: { entry: Entry; initialToken: string
                   <input
                     required
                     maxLength={100}
+                    {...IDENTIFIER_INPUT}
                     value={pollId}
                     onChange={(event) => setPollId(event.target.value)}
                   />

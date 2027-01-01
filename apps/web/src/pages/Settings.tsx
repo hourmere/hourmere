@@ -16,6 +16,7 @@ import { browserTimeZone, isKnownTimeZone } from '../format.ts'
 import { type Loaded, useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { type MessageKey, msg, type UiText } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { ACCOUNT, PROFILE } from '../limits.ts'
 import { PATHS } from '../paths.ts'
 import { type Me, useMe, useSession } from '../session.tsx'
@@ -917,8 +918,7 @@ function ProfileForm({ profile, me }: { profile: Profile | null; me: Me }) {
               className="mono"
               value={draft.handle}
               autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
+              {...IDENTIFIER_INPUT}
               onChange={(e) => set('handle', e.target.value)}
             />
           )}

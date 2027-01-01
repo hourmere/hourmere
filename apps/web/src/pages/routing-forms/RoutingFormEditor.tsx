@@ -17,6 +17,7 @@ import { OrganizationContextConflict } from '../../components/OrganizationContex
 import { useMounted } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import { PATHS, routingFormPath } from '../../paths.ts'
 import { randomKey } from '../../public/api.ts'
 import { routingFormPermissions, useTeamPagePermissions } from '../../team-page-permissions.ts'
@@ -549,8 +550,7 @@ export function RoutingFormEditor({
                     value={draft.slug}
                     onChange={(event) => change({ slug: event.target.value })}
                     maxLength={64}
-                    autoCapitalize="none"
-                    spellCheck={false}
+                    {...IDENTIFIER_INPUT}
                     required
                   />
                 )}

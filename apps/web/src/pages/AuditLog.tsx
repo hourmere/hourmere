@@ -15,6 +15,7 @@ import { isKnownTimeZone, zoned } from '../format.ts'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { type MessageKey, msg, type UiText } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { useMe } from '../session.tsx'
 import { isCalendarDate, nextCalendarDate, startOfLocalDay } from './audit-log-time.ts'
 
@@ -452,7 +453,7 @@ function Events({
             <input
               {...control}
               autoComplete="off"
-              spellCheck={false}
+              {...IDENTIFIER_INPUT}
               maxLength={200}
               disabled={!draft.actorType}
               value={draft.actorType ? draft.actorId : ''}

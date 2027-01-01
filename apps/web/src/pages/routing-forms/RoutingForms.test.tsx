@@ -13,6 +13,7 @@ import {
 } from '../../lazy-pages.tsx'
 import { PATHS, routingFormPath } from '../../paths.ts'
 import { fakeApi, json, later, ME, renderApp, signedIn, signedInAs } from '../../test/fake-api.tsx'
+import { expectIdentifierInput } from '../../test/identifier-input.ts'
 import { resolveLazy } from '../../test/resolve-lazy.ts'
 
 beforeAll(() =>
@@ -124,7 +125,9 @@ describe('Routing form management', () => {
     expect(main.getByRole('heading', { name: 'Routing forms' })).toBeTruthy()
     await user.click(main.getByRole('link', { name: 'New routing form' }))
     await user.type(await main.findByRole('textbox', { name: 'Title' }), form.title)
-    await user.type(main.getByRole('textbox', { name: 'Form address' }), form.slug)
+    const address = main.getByRole('textbox', { name: 'Form address' })
+    expectIdentifierInput(address)
+    await user.type(address, form.slug)
     await user.click(main.getByRole('button', { name: 'Add a question' }))
     await user.type(main.getByRole('textbox', { name: 'Question' }), 'Company')
     await user.click(main.getByRole('button', { name: 'Save draft' }))

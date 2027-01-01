@@ -7,6 +7,7 @@ import { Field } from '../../components/forms.tsx'
 import { PageSkeleton } from '../../components/PageSkeleton.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import { PATHS } from '../../paths.ts'
 import { useMe, useSession } from '../../session.tsx'
 import { completeOidcAttempt } from './member-protocol.ts'
@@ -473,7 +474,7 @@ export function SsoMemberSettings({
                       value={directoryUserId}
                       onChange={(event) => setDirectoryUserId(event.currentTarget.value)}
                       autoComplete="off"
-                      spellCheck={false}
+                      {...IDENTIFIER_INPUT}
                       maxLength={36}
                       pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
                       data-private

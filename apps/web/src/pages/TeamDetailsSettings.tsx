@@ -7,6 +7,7 @@ import { OrganizationContextConflict } from '../components/OrganizationContextCo
 import { useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { TEAM_LINK_SLUG_HINT, TEAM_SLUG_FIELD_HINT } from '../paths.ts'
 import { useSession } from '../session.tsx'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
@@ -152,8 +153,7 @@ export function TeamDetailsSettings({
                 )}
                 className="mono"
                 autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
+                {...IDENTIFIER_INPUT}
                 value={draft.slug}
                 onChange={(event) => {
                   setDraft({ ...draft, slug: event.target.value })

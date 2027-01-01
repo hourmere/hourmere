@@ -6,6 +6,7 @@ import { chooseLanguage } from '../../i18n/store.ts'
 import { resolveEventTypeEditor } from '../../test/event-type-editor.ts'
 import { fakeApi, json, profile, type Routes, renderApp, signedIn } from '../../test/fake-api.tsx'
 import { EVENT_TYPE_ID, eventType, schedule } from '../../test/fixtures.ts'
+import { expectIdentifierInput } from '../../test/identifier-input.ts'
 
 beforeAll(resolveEventTypeEditor)
 
@@ -118,6 +119,7 @@ describe('suggested booking links', () => {
     await user.click(screen.getByText('More settings', { selector: 'summary' }))
     await user.click(screen.getByText('Additional durations', { selector: 'summary' }))
     const link = screen.getByLabelText<HTMLInputElement>('Booking link')
+    expectIdentifierInput(link)
     await user.click(screen.getByRole('button', { name: 'Add 45 min' }))
     await user.selectOptions(screen.getByLabelText('Duration (minutes)'), '45')
     expect(link.value).toBe('45-min')

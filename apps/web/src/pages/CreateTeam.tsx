@@ -17,6 +17,7 @@ import { PageHeader } from '../components/PageHeader.tsx'
 import { useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { PATHS, publicTeamEventPath, TEAM_LINK_SLUG_HINT, TEAM_SLUG_FIELD_HINT } from '../paths.ts'
 import { type Me, useMe, useSession } from '../session.tsx'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
@@ -390,8 +391,7 @@ export function CreateTeamPage() {
                 className="mono"
                 value={draft.slug}
                 autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
+                {...IDENTIFIER_INPUT}
                 onChange={(event) => setDraft({ ...draft, slug: event.target.value })}
               />
             )}

@@ -6,6 +6,7 @@ import { Field } from '../../components/forms.tsx'
 import { useMounted } from '../../hooks.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import { SsoFreshProof } from '../sso/SsoFreshProof.tsx'
 import { type SsoProofChallenge, SsoProofRequired, unwrapSsoWrite } from '../sso/setup.ts'
 import type { Receipt } from './receipt.ts'
@@ -317,8 +318,7 @@ export function TeamProof({
                 {...control}
                 required
                 autoComplete="off"
-                spellCheck={false}
-                autoCapitalize="none"
+                {...IDENTIFIER_INPUT}
                 value={slug}
                 disabled={busy}
                 onChange={(e) => setSlug(e.currentTarget.value)}

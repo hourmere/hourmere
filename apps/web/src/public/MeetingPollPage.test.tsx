@@ -7,6 +7,7 @@ import { common as english } from '../i18n/catalogues/en/common.ts'
 import { holdTestCatalogue } from '../i18n/catalogues.fixture.ts'
 import { translateMessage } from '../i18n/translate.ts'
 import { fakeApi, json, later, renderApp } from '../test/fake-api.tsx'
+import { expectIdentifierInput } from '../test/identifier-input.ts'
 import { accessibleNameParts } from '../test/public-fixtures.ts'
 
 vi.mock('./env.ts', async (original) => ({
@@ -264,7 +265,9 @@ for (const locale of ['en', 'zh-CN', 'fr'] as const) {
       const api = fakeApi({ [endpoint('recover')]: () => json(202, { accepted: true }) })
       renderApp('/poll/recover')
       const user = userEvent.setup()
-      await user.type(await screen.findByLabelText(t('Poll ID')), pollId)
+      const poll = await screen.findByLabelText(t('Poll ID'))
+      expectIdentifierInput(poll)
+      await user.type(poll, pollId)
       await user.type(screen.getByLabelText(t('Email address')), 'ada@example.invalid')
       await user.click(screen.getByRole('button', { name: t('Send access email') }))
       await screen.findByRole('heading', { name: t('Check your email') })

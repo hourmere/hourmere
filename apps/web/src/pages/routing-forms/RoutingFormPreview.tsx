@@ -15,6 +15,7 @@ import { ErrorSummary, Field, type FieldErrors } from '../../components/forms.ts
 import { OrganizationContextConflict } from '../../components/OrganizationContextConflict.tsx'
 import { UserContentLines } from '../../components/UserContent.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import { previewRoutingForm, type RoutingForm } from './routing-form-api.ts'
 
 type Answers = Schemas['PreviewRoutingForm']['answers']
@@ -195,6 +196,7 @@ function PreviewFields({
                       <input
                         {...control}
                         autoComplete="off"
+                        {...(question.type === 'email' && IDENTIFIER_INPUT)}
                         inputMode={question.type === 'email' ? 'email' : undefined}
                         dir={question.type === 'email' ? 'ltr' : 'auto'}
                         maxLength={ROUTING_FORM_LIMITS.textAnswerLength}

@@ -18,6 +18,7 @@ import {
   type Routes,
   renderApp,
 } from '../test/fake-api.tsx'
+import { expectIdentifierInput } from '../test/identifier-input.ts'
 import { LEAVE_WITH_UNSAVED_CHANGES } from '../unsaved-changes.tsx'
 
 const team: CreatedOrganization = {
@@ -115,6 +116,8 @@ describe('creating a team', () => {
         content.startsWith(`${window.location.origin}/team/`),
       )
       expect(preview.textContent).toBe(`${window.location.origin}/team/your-team/event-link`)
+      expectIdentifierInput(slugInput())
+      expect(nameInput().hasAttribute('autocorrect')).toBe(false)
       const user = await fill(`  ${team.name}  `, 'Research-Team')
       expect(nameInput().labels?.[0]?.textContent).toBe(locale === 'en' ? 'Team name' : '团队名称')
       expect(slugInput().labels?.[0]?.textContent).toBe(

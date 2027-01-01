@@ -3,6 +3,7 @@ import { Field, type FieldErrors } from '../../components/forms.tsx'
 import { useEntitlementDenied } from '../../EntitlementHint.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { MessageKey } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import { EVENT_TYPE } from '../../limits.ts'
 import {
   type EventTypeDraft,
@@ -199,6 +200,7 @@ export function OrderedLocationsEditor({
                     <input
                       {...props}
                       type="url"
+                      {...IDENTIFIER_INPUT}
                       value={option.url}
                       onChange={(event) =>
                         update(option.id, { ...option, url: event.target.value })

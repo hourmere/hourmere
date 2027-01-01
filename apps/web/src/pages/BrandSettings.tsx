@@ -8,6 +8,7 @@ import { Field } from '../components/forms.tsx'
 import { useLoad, useMounted } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { UiText } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { useUnsavedChanges } from '../unsaved-changes.tsx'
 
 type BrandAccess = { read: boolean; update: boolean; upload: boolean }
@@ -228,8 +229,7 @@ function BrandForm({
                     {...props}
                     value={colour}
                     maxLength={7}
-                    autoCapitalize="none"
-                    spellCheck={false}
+                    {...IDENTIFIER_INPUT}
                     onChange={(event) => {
                       setColour(event.target.value)
                       setSuccess(false)

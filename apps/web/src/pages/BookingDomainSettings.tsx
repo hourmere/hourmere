@@ -8,6 +8,7 @@ import { OrganizationContextConflict } from '../components/OrganizationContextCo
 import { browserTimeZone, zoned } from '../format.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import type { MessageKey } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { useSession } from '../session.tsx'
 import { type Change, type Domain, useBookingDomain } from './use-booking-domain.ts'
 import './BookingDomainSettings.css'
@@ -317,8 +318,7 @@ function DomainActions({
                 {...props}
                 ref={input}
                 autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
+                {...IDENTIFIER_INPUT}
                 dir="ltr"
                 required
                 disabled={busy}
