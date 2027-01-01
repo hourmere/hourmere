@@ -234,10 +234,12 @@ test.describe('team administrator bookings at 320px', () => {
       tag: '@layout-team-bookings',
     }, async ({ page, app }) => {
       await openAuditPage(page, app, 'team-bookings', { locale })
-      const opener = page
-        .locator('.team-bookings-list')
-        .getByRole('button', { name: AUDIT_TITLE, exact: true })
+      const { teamAttendeeName } = (await app.auditState()).text
+      const opener = page.locator('.team-bookings-list').getByRole('button', { name: AUDIT_TITLE })
+      // The invitee names the button on screen; its accessible name adds the whole event title.
       await expect(opener).toBeVisible()
+      await expect(opener).toHaveText(teamAttendeeName)
+      await expect(opener).toHaveAccessibleName(`${teamAttendeeName} ${AUDIT_TITLE}`)
       await expect(page.locator('main').getByText(AUDIT_TEAM_NAME, { exact: true })).toBeVisible()
       const inspect = async () => {
         expect(await page.evaluate(measureLayout, viewport)).toEqual([])
@@ -264,11 +266,15 @@ test.describe('team administrator bookings at 320px', () => {
       await expect(panel).toHaveClass(/booking-detail-full-page/)
       // Phones get the detail as an ordinary page: no overlay, and the list is out of view.
       expect(await panel.evaluate((element) => getComputedStyle(element).position)).toBe('static')
-      await expect(page.locator('.team-bookings-list table')).toBeHidden()
+      await expect(page.locator('.team-bookings-list .row-list')).toBeHidden()
       await expect(detail).toBeVisible()
       const close = panel.getByRole('button', { name: /^(Close details|关闭详情)$/ })
       await expect(close).toBeFocused()
       await expect(page).toHaveURL(/\/app\/bookings\/[^/?]+$/)
+      // The list may cut the title short; here it is whole.
+      const title = detail.getByText(AUDIT_TITLE, { exact: true })
+      await expect(title).toBeVisible()
+      expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
       await expect(detail.locator('li').filter({ hasText: AUDIT_GUEST_NAME })).toBeVisible()
       await page.evaluate(settleAuditLayout)
       await inspect()

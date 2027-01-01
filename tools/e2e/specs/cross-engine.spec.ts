@@ -20,11 +20,14 @@ test('event-types list beside a long booking link', { tag: '@cross-engine' }, as
   expect(whole.slugOverflow).toBe(false)
   expect(whole.linkLines).toBe(1)
   await useLongBookingSlug(page, app)
-  for (const size of width >= 1024 ? [1280, 1440] : [width]) {
+  for (const size of width >= 1024 ? [1024, 1280, 1440] : [width]) {
     await page.setViewportSize({ width: size, height: 900 })
     const geometry = await measureEventRow(eventRow(page, LONG_BOOKING_SLUG))
     expect(geometry.linkLines).toBe(1)
-    expect(geometry.slugOverflow).toBe(true)
+    // The handle gives way first. Beside the sidebar the slug is cut as well; a wide window can
+    // have room for all of it, depending on the font.
+    expect(geometry.handleOverflow).toBe(true)
+    if (size <= 1024) expect(geometry.slugOverflow).toBe(true)
     expect(geometry.slugStartVisible).toBe(true)
     expect(geometry.fullUrlTitle).toBe(true)
     expect(geometry.controlsAligned).toBe(true)

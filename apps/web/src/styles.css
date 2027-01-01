@@ -1008,7 +1008,22 @@ input[readonly] {
   margin-inline-start: calc(1.5rem + var(--space-2));
 }
 
-@media (min-width: 640px) {
+.form-row > .button {
+  justify-self: start;
+}
+
+/* The room beside the sidebar decides: two fields share a line first, the button joins them last. */
+.panel:has(> .form-row) {
+  container: form-row / inline-size;
+}
+
+@container form-row (min-width: 26rem) {
+  .form-row {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+@container form-row (min-width: 38rem) {
   .form-row {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
   }
@@ -3243,6 +3258,12 @@ legend.options-label {
 
   .weekday > .intervals > .button {
     grid-column: 2;
+  }
+
+  /* Words too long to share the line take a second one inside their buttons. */
+  .weekday > .intervals > .button,
+  .weekday-copy {
+    white-space: normal;
   }
 }
 

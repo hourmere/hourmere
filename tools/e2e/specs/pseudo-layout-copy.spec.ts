@@ -51,13 +51,13 @@ const mixedStates = [
   ['api-keys', 'strong[data-l10n-value="name"]'],
   ['settings', '.preview[data-l10n-value="identifier"]'],
   ['scim-mapping-list', 'dd[data-l10n-value="identifier"]'],
-  ['sso-delegation-active', 'h2[data-l10n-value="name"]'],
-  ['sso-delegation-api-key', 'th > [data-l10n-value="name"]'],
+  ['sso-delegation-active', '.row-name[data-l10n-value="name"]'],
+  ['sso-delegation-api-key', '.row-name > [data-l10n-value="name"]'],
   ['sso-domain-challenge', 'code[data-l10n-value="identifier"]:not([data-private])'],
-  ['sso-provider-create', '.checkbox [data-l10n-value="identifier"]'],
+  ['sso-provider-create', '.choice-grid [data-l10n-value="identifier"]'],
   ['sso-providers', 'h3[data-l10n-value="name"]'],
   ['routing-manager-list', '.row-meta [data-l10n-value="identifier"]'],
-  ['workflows', '.card-title[data-l10n-value="name"]'],
+  ['workflows', '.row-name[data-l10n-value="name"]'],
   ['workflow-preview', '.workflow-preview-text[data-l10n-value="content"]'],
 ] as const satisfies readonly (readonly [AuditPageId, string])[]
 

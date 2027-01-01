@@ -420,7 +420,8 @@
 :is(.public, .picker) .tz-change {
   grid-column: 2;
   grid-row: 1 / span 2;
-  color: var(--link);
+  /* Button text: a host's brand color is only checked against the page, not this grey fill. */
+  color: inherit;
   font-weight: 600;
   overflow-wrap: anywhere;
 }

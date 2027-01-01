@@ -35,18 +35,33 @@ for (const viewport of pseudoLayoutViewports) {
             await expect(disclosure).toBeHidden()
             await compactToggle.press('Enter')
             await expect(nav.getByRole('link').first()).toBeFocused()
+            // The drawer lies over the page, so the page must be out of reach while it is open
+            // and the drawer itself whole: below the bar, inside the window, on top.
             expect(
               await disclosure.evaluate((panel) => {
-                const main = document.querySelector('main')
-                return Boolean(
-                  main && panel.getBoundingClientRect().bottom <= main.getBoundingClientRect().top,
+                const box = panel.getBoundingClientRect()
+                const bar = document.querySelector('.topbar')?.getBoundingClientRect()
+                const middle = document.elementFromPoint(
+                  box.left + box.width / 2,
+                  box.top + box.height / 2,
                 )
+                return {
+                  pageInert: Boolean(document.querySelector('main')?.closest('[inert]')),
+                  belowBar: Boolean(bar && box.top >= bar.bottom - 1),
+                  insideWindow:
+                    box.left >= -1 &&
+                    box.right <= document.documentElement.clientWidth + 1 &&
+                    box.bottom <= window.innerHeight + 1,
+                  onTop: panel.contains(middle),
+                }
               }),
-            ).toBe(true)
+            ).toEqual({ pageInert: true, belowBar: true, insideWindow: true, onTop: true })
           }
           await expect(accountPanel).toBeHidden()
 
           if (viewport.width === 1280) {
+            // Low enough for the list to scroll in any font.
+            await page.setViewportSize({ width: viewport.width, height: 600 })
             expect(
               await nav.evaluate((nav) => {
                 const account = nav.nextElementSibling
@@ -60,13 +75,20 @@ for (const viewport of pseudoLayoutViewports) {
             expect(findings.filter(({ code }) => code === 'overlap')).toEqual([])
             await nav.getByRole('link').last().focus()
             expect((await page.evaluate(focusedMeasurement)).finding).toBeUndefined()
+            await page.setViewportSize(viewport)
           }
 
           await account.press('Enter')
           await expect(accountPanel).toBeVisible()
-          await page.keyboard.press('Tab')
-          await expect(accountPanel.getByRole('combobox')).toBeFocused()
-          expect((await page.evaluate(focusedMeasurement)).finding).toBeUndefined()
+          for (const control of [
+            accountPanel.getByRole('link'),
+            accountPanel.getByRole('combobox'),
+            accountPanel.getByRole('button'),
+          ]) {
+            await page.keyboard.press('Tab')
+            await expect(control).toBeFocused()
+            expect((await page.evaluate(focusedMeasurement)).finding).toBeUndefined()
+          }
           await page.keyboard.press('Escape')
           await expect(accountPanel).toBeHidden()
           await expect(account).toBeFocused()

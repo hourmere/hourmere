@@ -392,6 +392,33 @@ for (const locale of LOCALES)
     expect((await misalignedRows(page, '.editor')).found).toEqual([])
   })
 
+for (const locale of LOCALES)
+  test(`the new API key's fields take the room beside the sidebar in ${locale}`, async ({
+    page,
+    app,
+  }) => {
+    await openAuditPage(page, app, 'api-keys', { locale })
+    for (const { width, wideText } of [...PASSES, { width: 768, wideText: true }]) {
+      if (wideText) await widenText(page)
+      await page.setViewportSize({ width, height: 900 })
+      const label = `${locale} at ${width}px${wideText ? ' in wide text' : ''}`
+      await expectFieldsContained(page, '.panel:has(> .form-row)', label)
+      const cut = await page
+        .locator('.form-row > .field')
+        .evaluateAll((fields) =>
+          fields.filter((field) => field.scrollWidth > field.clientWidth).map((f) => f.textContent),
+        )
+      expect(cut, label).toEqual([])
+      const [name, expiry] = await pair(page, '#key-name', '#key-expiry')
+      const [, submit] = await pair(page, '#key-name', '.form-row > .button')
+      if (width < 760) expect(expiry.top, label).toBeGreaterThan(name.bottom)
+      else expect(Math.abs(expiry.top - name.top), label).toBeLessThan(1)
+      // Only a wide card has room for the button on the fields' own line.
+      if (width < 1180) expect(submit.top, label).toBeGreaterThan(expiry.bottom)
+      else expect(Math.abs(submit.top - expiry.top), label).toBeLessThan(4)
+    }
+  })
+
 test.describe('with touch', () => {
   test.use({ hasTouch: true, isMobile: true })
   test('removing hours keeps a 44px target beside the times on a phone', async ({ page, app }) => {

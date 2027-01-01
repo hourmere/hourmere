@@ -193,6 +193,10 @@ describe('public overflow protections', () => {
       expect(
         declarations(rules, ':is(.public, .picker) .tz-change').getPropertyValue('overflow-wrap'),
       ).toBe('anywhere')
+      // A host's brand color has no contrast guarantee on the button's grey fill.
+      expect(
+        declarations(rules, ':is(.public, .picker) .tz-change').getPropertyValue('color'),
+      ).toBe('inherit')
       for (const selector of [
         ':is(.public, .picker) .tz-current',
         ':is(.public, .picker) .tz-option > :first-child',
