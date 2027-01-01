@@ -59,3 +59,54 @@ for (const locale of ['en-US', 'zh-CN'] as const)
       }
     }
   })
+
+for (const locale of ['en-US', 'zh-CN'] as const)
+  test(`poll result columns never break inside a date, a time or an offset ${locale}`, async ({
+    page,
+    app,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'The checks set their own viewport widths')
+    await openAuditPage(page, app, 'host-poll-results', { locale })
+    const matrix = page.getByTestId('meeting-poll-matrix')
+    const times = matrix.locator('thead time')
+    await expect(times).toHaveCount(2)
+    await expect(times.first()).toHaveText(
+      locale === 'zh-CN'
+        ? '2030年1月9日周三 09:00–09:30 GMT-5'
+        : /^Wed, Jan 9, 2030 9:00\sAM\s–\s9:30\sAM GMT-5$/,
+    )
+    await expect(times.first().locator('span')).toHaveCount(3)
+    for (const wide of [false, true]) {
+      if (wide) await widenText(page)
+      for (const width of [320, 390, 820, 1180]) {
+        await page.setViewportSize({ width, height: 900 })
+        const label = `${width}px${wide ? ' in wide text' : ''}`
+        // The table scrolls, so there is never a reason to break a piece or to leave its cell.
+        expect(
+          await times.locator('span').evaluateAll((pieces) =>
+            pieces.flatMap((piece) => {
+              const range = document.createRange()
+              range.selectNodeContents(piece)
+              const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)))
+              const cell = piece.closest('th')?.getBoundingClientRect()
+              const box = range.getBoundingClientRect()
+              return lines.size === 1 && cell && box.left >= cell.left && box.right <= cell.right
+                ? []
+                : [piece.textContent]
+            }),
+          ),
+          label,
+        ).toEqual([])
+        expect(
+          await page.evaluate(() => {
+            const root = document.documentElement
+            return root.scrollWidth - root.clientWidth
+          }),
+          label,
+        ).toBeLessThanOrEqual(0)
+      }
+    }
+    await expect(matrix).toHaveAttribute('data-layout-scroll', 'horizontal')
+    await matrix.focus()
+    await expect(matrix).toBeFocused()
+  })

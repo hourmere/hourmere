@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { zoned } from '../../format.ts'
-import { pollTimePieces, pollTimeRange } from './poll-time.ts'
+import { pollColumnTimePieces, pollTimePieces, pollTimeRange } from './poll-time.ts'
 
 const spaces = (text: string) => text.replace(/[\u202f\u00a0]/g, ' ')
 const pieces = (zone: string, locale: string, start: string, end: string) =>
@@ -40,5 +40,22 @@ describe('a meeting poll candidate time', () => {
     expect(
       pieces('America/New_York', 'en-US', '2030-11-03T05:30:00Z', '2030-11-03T06:30:00Z'),
     ).toEqual(['Sun, Nov 3, 2030', '1:30 AM GMT-4 –', '1:30 AM GMT-5'])
+  })
+
+  it('separates the offset in a column of its own width, with the same words', () => {
+    const column = (zone: string, locale: string, start: string, end: string) =>
+      pollColumnTimePieces(zoned(zone, locale), start, end).map(spaces)
+    const times = ['2026-12-31T18:00:00Z', '2026-12-31T18:30:00Z'] as const
+    expect(column('Asia/Kolkata', 'zh-CN', '2026-12-31T08:30:00Z', '2026-12-31T09:00:00Z')).toEqual(
+      ['2026年12月31日周四', '14:00–14:30', 'GMT+5:30'],
+    )
+    expect(column('America/Los_Angeles', 'en-US', ...times)).toEqual([
+      'Thu, Dec 31, 2026',
+      '10:00 AM – 10:30 AM',
+      'GMT-8',
+    ])
+    expect(
+      column('America/New_York', 'en-US', '2030-11-03T05:30:00Z', '2030-11-03T06:30:00Z'),
+    ).toEqual(['Sun, Nov 3, 2030', '1:30 AM', 'GMT-4 –', '1:30 AM', 'GMT-5'])
   })
 })

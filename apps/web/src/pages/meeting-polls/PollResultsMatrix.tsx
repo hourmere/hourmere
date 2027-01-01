@@ -1,10 +1,11 @@
 import { useId } from 'react'
 import { useAdminTimePreferences } from '../../admin-time-preferences.ts'
 import { BreakableText } from '../../components/BreakableText.tsx'
+import { DateTimePieces } from '../../components/DateTimePieces.tsx'
 import { zoned } from '../../format.ts'
 import { useI18n } from '../../i18n/runtime.tsx'
 import type { PollCandidate, PollResults } from './poll-results-api.ts'
-import { pollTimeRange } from './poll-time.ts'
+import { pollColumnTimePieces } from './poll-time.ts'
 
 export const VOTER_STATUS = {
   pending: 'Verification pending',
@@ -66,9 +67,11 @@ export function PollResultsMatrix({
               <th scope="col">{t('Voter')}</th>
               {candidates.map((candidate) => (
                 <th scope="col" key={candidate.id}>
-                  <time dateTime={candidate.startAt}>
-                    {pollTimeRange(format, candidate.startAt, candidate.endAt)}
-                  </time>
+                  <DateTimePieces
+                    dateTime={candidate.startAt}
+                    pieces={pollColumnTimePieces(format, candidate.startAt, candidate.endAt)}
+                    whole
+                  />
                   {showAvailability && (
                     <span className="meeting-poll-cell-detail">
                       {t(AVAILABILITY_LABEL[candidate.availability] ?? AVAILABILITY_LABEL.unknown)}

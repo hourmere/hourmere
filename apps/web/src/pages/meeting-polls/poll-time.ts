@@ -23,6 +23,11 @@ export function pollTimePieces(format: ReturnType<typeof zoned>, start: string, 
   ]
 }
 
+/** The same parts for a narrow column, where the offset may take a line of its own. */
+export function pollColumnTimePieces(format: ReturnType<typeof zoned>, start: string, end: string) {
+  return pollTimePieces(format, start, end).flatMap((piece) => piece.split(/ (?=GMT)/))
+}
+
 export function pollTimeRange(format: ReturnType<typeof zoned>, start: string, end: string) {
   return pollTimePieces(format, start, end).join(' ')
 }
