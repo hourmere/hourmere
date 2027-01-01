@@ -20,6 +20,7 @@ import { isKnownTimeZone, zoned } from '../format.ts'
 import { useLoad, useMounted, usePageTitle } from '../hooks.ts'
 import { useI18n } from '../i18n/runtime.tsx'
 import { msg } from '../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../identifier-input.ts'
 import { compileSourceCopy } from '../test/compile-source-copy.ts'
 import { fakeApi, json, ME, PROFILE } from '../test/fake-api.tsx'
 import { isCalendarDate, nextCalendarDate, startOfLocalDay } from './audit-log-time.ts'
@@ -72,6 +73,7 @@ function copy(code: string) {
     useAdminTimePreferences,
     msg,
     useMe: () => ME,
+    IDENTIFIER_INPUT,
     isCalendarDate,
     nextCalendarDate,
     startOfLocalDay,

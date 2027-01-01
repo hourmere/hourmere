@@ -9,6 +9,7 @@ import { RequestError, type requestError } from '../../api/errors.ts'
 import { Field, FieldError, parseWhole, wholeNumberProblem } from '../../components/forms.tsx'
 import { useI18n } from '../../i18n/runtime.tsx'
 import { literal, msg } from '../../i18n/translate.ts'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import { EVENT_TYPE, QUESTIONS, RULES } from '../../limits.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
 import { eventType } from '../../test/fixtures.ts'
@@ -84,6 +85,7 @@ const buildEditor = (source: string) =>
     react,
     Field,
     FieldError,
+    IDENTIFIER_INPUT,
     useI18n,
     SUCCESS_REDIRECT_PARAMETERS: formFunctions.SUCCESS_REDIRECT_PARAMETERS,
   })

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import type { EventType } from '../../api/resources.ts'
 import { CopyButton } from '../../components/CopyButton.tsx'
 import { Field } from '../../components/forms.tsx'
+import { IDENTIFIER_INPUT } from '../../identifier-input.ts'
 import * as paths from '../../paths.ts'
 import { teamPageAllows } from '../../team-page-permissions.ts'
 import { compileSourceCopy } from '../../test/compile-source-copy.ts'
@@ -328,6 +329,7 @@ describe('team sharing production-source negative controls', () => {
         'Preview',
         {
           Field,
+          IDENTIFIER_INPUT,
           t: (text: string) => text,
           ui: (text: string) => text,
           errors: {},
