@@ -238,8 +238,11 @@ test('copies two saved open times as complete plain and rich email snippets', {
   const choices = alternatives.getByRole('checkbox')
   await expect(choices.nth(1)).toBeEnabled()
   // Times are equal chips in a grid rather than a run-on paragraph of checkboxes.
-  const chips = await alternatives.locator('label').evaluateAll((labels) =>
-    labels.map((label) => {
+  // Measured from the group, not with evaluateAll: that looks the named region up again in the
+  // page's own script world, and Firefox before 163 crashes when a second world reads an element's
+  // ariaLabelledByElements (https://bugzilla.mozilla.org/show_bug.cgi?id=2090055).
+  const chips = await alternatives.evaluate((group) =>
+    [...group.querySelectorAll('label')].map((label) => {
       const { width, height } = label.getBoundingClientRect()
       return { width: Math.round(width), height }
     }),
