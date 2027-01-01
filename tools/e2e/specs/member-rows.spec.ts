@@ -6,7 +6,9 @@ import { openRowMenu, rowActionNames, rowMenuTrigger } from '../row-menu.ts'
 import { widenText } from '../wide-text.ts'
 
 const sizes = [
+  { width: 320, height: 700 },
   { width: 390, height: 844 },
+  { width: 402, height: 874 },
   { width: 820, height: 1180 },
   { width: 1180, height: 820 },
 ]
@@ -20,20 +22,23 @@ function measureRows(list: Locator) {
         .map((control) => control.getBoundingClientRect())
         .filter((control) => control.width > 0)
       const text = row.querySelector('.row-body')?.getBoundingClientRect()
+      const state = row.querySelector('.member-state .badge')?.getBoundingClientRect()
       const name = row.querySelector('.row-name')
       const centers = controls.map((control) => control.top + control.height / 2)
       return {
         name: name?.getAttribute('title') ?? '',
         height: box.height,
         plain: !row.querySelector(':scope > .row-more, .member-state-open'),
+        // Words on show, not text clipped for a screen reader.
+        state: (state?.width ?? 0) > 40 && (state?.height ?? 0) > 12,
+        stateBelowText: state && text ? state.top >= text.bottom - 1 : false,
+        stateAligned: state && text ? Math.abs(state.left - text.left) <= 1 : false,
         controls: controls.length,
         controlsOnOneLine: Math.max(...centers) - Math.min(...centers) <= 1,
         controlsBesideText: controls.every(
           (control) => text !== undefined && control.left >= text.right - 1,
         ),
         inside: [...row.querySelectorAll('.row-body, .row-more, .member-state, .badge, button')]
-          // Clipped to a pixel in a narrow row, where only a screen reader needs the words.
-          .filter((element) => !element.closest('.row-extra'))
           .map((element) => element.getBoundingClientRect())
           .filter((part) => part.width > 0)
           .every((part) => part.left >= box.left - 1 && part.right <= box.right + 1),
@@ -81,10 +86,19 @@ for (const locale of ['en', 'zh-CN'] as const) {
           expect.soft(row.inside, message).toBe(true)
           expect.soft(row.nameOnOneLine, message).toBe(true)
         }
+        // On a phone the state has a line of its own below the address.
+        const phone = size.width < 760
+        for (const row of rows.slice(0, 7)) {
+          expect.soft(row.state, `${label}: ${row.name} shows a state`).toBe(true)
+          if (phone) {
+            expect.soft(row.stateBelowText, `${label}: ${row.name}`).toBe(true)
+            expect.soft(row.stateAligned, `${label}: ${row.name}`).toBe(true)
+          }
+        }
         const plain = rows.find((row) => row.name === 'Mina Park')
         expect(plain?.plain, label).toBe(true)
         expect.soft(plain?.height, label).toBeGreaterThanOrEqual(64)
-        expect.soft(plain?.height, label).toBeLessThanOrEqual(wide ? 96 : 72)
+        expect.soft(plain?.height, label).toBeLessThanOrEqual((wide ? 96 : 72) + (phone ? 28 : 0))
         // A long name and address are cut with an ellipsis and stay whole in their tooltips.
         const long = members.locator('.row').filter({ hasText: LONG_NAME })
         await expect(long.getByTitle(LONG_EMAIL)).toHaveCSS('text-overflow', 'ellipsis')
@@ -103,7 +117,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
               : null
           })
         // On a phone, a wider system font may take the action to a line of its own.
-        if (size.width > 390) {
+        if (size.width >= 760) {
           expect
             .soft(header?.offset, `${label}: the primary action is beside the title`)
             .toBeLessThan(0)
@@ -155,7 +169,7 @@ for (const locale of ['en', 'zh-CN'] as const) {
       .filter({ hasText: 'new.colleague@example.com' })
     for (const size of sizes) {
       const label = `${size.width}px`
-      const narrow = size.width === 390
+      const narrow = size.width < 760
       await page.setViewportSize(size)
       await page.goto(`${app.url}/app/team/members`)
       await expect(peer.locator('.member-state')).toBeAttached()

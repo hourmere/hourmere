@@ -35,6 +35,18 @@
   align-content: center;
 }
 
+/* A passing state is clipped from other narrow rows; here it takes a line, as the problems do. */
+@container row-list not (min-width: 520px) {
+  .member-row > .member-state {
+    position: static;
+    flex: 1 0 100%;
+    order: 1;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}
+
 /* Members page */
 
 .member-summary {
