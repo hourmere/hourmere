@@ -52,7 +52,6 @@ export interface EventRowGeometry {
   /** Names, details, pills and notes stay within the text side of the row. */
   textInside: boolean
   linkLines: number
-  handleOverflow: boolean
   slugOverflow: boolean
   slugStartVisible: boolean
   fullUrlTitle: boolean
@@ -143,7 +142,6 @@ export function measureEventRow(row: Locator): Promise<EventRowGeometry> {
       .map((control) => control.getBoundingClientRect())
     const middle = (rect: DOMRect) => rect.top + rect.height / 2
     const link = find<HTMLAnchorElement>('.booking-link-path')
-    const handle = find('.booking-link-handle')
     const slug = find('.booking-link-slug')
     if (!slug.firstChild) throw new Error('Event row slug is empty')
     // A visible first character alone is too weak: reserve enough width to identify the slug.
@@ -170,7 +168,6 @@ export function measureEventRow(row: Locator): Promise<EventRowGeometry> {
         (rect, index) => rect.left < (controls[index - 1]?.right ?? body.right) - 0.5,
       ),
       linkLines: lines(slug),
-      handleOverflow: handle.scrollWidth > handle.clientWidth + 1,
       slugOverflow: slug.scrollWidth > slug.clientWidth + 1,
       slugStartVisible: startRect.width > 0 && startRect.right <= slugRect.right + 1,
       fullUrlTitle: link.title === link.href,
